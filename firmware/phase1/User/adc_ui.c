@@ -160,7 +160,13 @@ void adc_ui_init(void)
                &channel, label_height, BADGE_BLUE, TINT);
 
     rounded_card(margin, top, w - 2 * margin, split - top, radius, CARD);
+#if PROBE_DIAG_MODE == PROBE_DIAG_PA5_ONLY || PROBE_DIAG_MODE == PROBE_DIAG_PA4_ONLY
+    g_back_color = CARD;
+    lcd_show_string(margin + pad, top + pad, 96, 16, 16,
+                    PROBE_DIAG_MODE == PROBE_DIAG_PA5_ONLY ? "PA5 ONLY" : "PA4 ONLY", INK);
+#else
     draw_glyph(margin + pad, top + pad, &voltage_label, label_height + 4, SECOND, CARD);
+#endif
     panel.sign_x = margin + pad;
     x = panel.sign_x + w / 12;
     for (i = 0; i < 4; ++i)
@@ -189,6 +195,11 @@ void adc_ui_init(void)
     g_back_color = CARD;
     lcd_show_string(x, panel.raw_y, panel.raw_width, 16, 16, reference, INK);
 
+#if PROBE_DIAG_MODE == PROBE_DIAG_PA5_ONLY || PROBE_DIAG_MODE == PROBE_DIAG_PA4_ONLY
+    x = PROBE_DIAG_MODE == PROBE_DIAG_PA5_ONLY ? panel.second_x : panel.raw_x;
+    lcd_show_string(x, panel.raw_y, panel.raw_width, 16, 16, "OFF", SECOND);
+#endif
+
     memset(panel.last_digits, UINT8_MAX, sizeof(panel.last_digits));
     panel.last_mv[0] = panel.last_mv[1] = UINT16_MAX;
     panel.sign_state = 0;
@@ -208,14 +219,14 @@ static void show_probe(uint16_t x, uint16_t mv, unsigned int probe)
     panel.last_mv[probe] = mv;
 }
 
-void adc_ui_show(uint16_t red_mv, uint16_t black_mv, int32_t delta_mv)
+void adc_ui_show(uint16_t red_mv, uint16_t black_mv, int32_t mv)
 {
     if (!panel.ready || red_mv > PROBE_VREF_MV || black_mv > PROBE_VREF_MV ||
-        delta_mv < -(int32_t)PROBE_VREF_MV || delta_mv > (int32_t)PROBE_VREF_MV)
+        mv < -(int32_t)PROBE_VREF_MV || mv > (int32_t)PROBE_VREF_MV)
         return;
 
-    const uint8_t negative = delta_mv < 0;
-    const uint16_t value = (uint16_t)(negative ? -delta_mv : delta_mv);
+    const uint8_t negative = mv < 0;
+    const uint16_t value = (uint16_t)(negative ? -mv : mv);
     const uint8_t digits[4] = {value / 1000, value / 100 % 10, value / 10 % 10, value % 10};
     if (panel.sign_state != negative)
     {
@@ -232,8 +243,10 @@ void adc_ui_show(uint16_t red_mv, uint16_t black_mv, int32_t delta_mv)
             panel.last_digits[i] = digits[i];
         }
     }
-    show_probe(panel.raw_x, red_mv, 0);
-    show_probe(panel.second_x, black_mv, 1);
+    if (PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY)
+        show_probe(panel.raw_x, red_mv, 0);
+    if (PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY)
+        show_probe(panel.second_x, black_mv, 1);
 }
 
 void adc_ui_invalid(uint8_t timeout)
@@ -251,11 +264,15 @@ void adc_ui_invalid(uint8_t timeout)
         rect(panel.number_x[i] + width / 4, panel.number_y + panel.number_height / 2,
              width / 2, 4, SECOND);
     }
-    rect(panel.raw_x, panel.raw_y, panel.raw_width, panel.raw_height, CARD);
-    rect(panel.second_x, panel.raw_y, panel.raw_width, panel.raw_height, CARD);
+    if (PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY)
+        rect(panel.raw_x, panel.raw_y, panel.raw_width, panel.raw_height, CARD);
+    if (PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY)
+        rect(panel.second_x, panel.raw_y, panel.raw_width, panel.raw_height, CARD);
     g_back_color = CARD;
-    lcd_show_string(panel.raw_x, panel.raw_y, panel.raw_width, 16, 16, message, SECOND);
-    lcd_show_string(panel.second_x, panel.raw_y, panel.raw_width, 16, 16, message, SECOND);
+    if (PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY)
+        lcd_show_string(panel.raw_x, panel.raw_y, panel.raw_width, 16, 16, message, SECOND);
+    if (PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY)
+        lcd_show_string(panel.second_x, panel.raw_y, panel.raw_width, 16, 16, message, SECOND);
     memset(panel.last_digits, UINT8_MAX, sizeof(panel.last_digits));
     panel.last_mv[0] = panel.last_mv[1] = UINT16_MAX;
     panel.sign_state = state;

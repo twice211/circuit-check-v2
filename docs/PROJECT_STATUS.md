@@ -1,11 +1,11 @@
 # 电路智检 V2.0 · PROJECT_STATUS
 
-当前阶段为阶段 1，等待用户实板验收。实验日期以测试记录为准。
+当前阶段为阶段 1，等待用户实板验收，不进入阶段 2。实验日期以测试记录为准。当前双路下拉为 470 kΩ；下文 1 MΩ 接法及加载计算为 2026-12-09 原方案的历史资料，不是本轮复测配置。
 
 ## 工程与备份
 
 - 主控 STM32F407ZGT6。工程入口 Projects/MDK-ARM/atk_f407.uvprojx，配置 STM32F407ZGTx、STM32F4 HAL、CMSIS 和 Arm Compiler 5。原 4.3 寸 FSMC LCD 驱动与 USART1 保留。
-- 完整备份位于同级 Phase1-Baseline-Backup。包括实际运行的 CircuitCheck-Dual-Probe 工程及 HEX、F407-auto-upload 完整工程、已验证的 F407-Auto-Upload-RX-Fix.hex 和透传固件。已按用户确认烧录阶段 1 最终版，备份并只擦写目标扇区 0–3。
+- 历史记录中的完整备份名为 Phase1-Baseline-Backup；不属于当前 GitHub 快照。包括实际运行的 CircuitCheck-Dual-Probe 工程及 HEX、F407-auto-upload 完整工程、已验证的 F407-Auto-Upload-RX-Fix.hex 和透传固件。已按用户确认烧录阶段 1 最终版，备份并只擦写目标扇区 0–3。
 - 4G 是独立测试固件，实测自主上报的是模拟数据，收到 HTTP 200 且回显匹配。阶段 1 双表笔工程没有合并该上报逻辑，保留原 4G 工程及链路，不向网络发送新测量值。
 
 ## 本次源文件修改
@@ -26,7 +26,7 @@
 
 COM8 使用 115200、8N1。PROBE_CSV 默认 0，保留旧文本前缀；设为 1 重编译可输出 CSV。失败帧有序号和状态，码值、电压和差值留空。REAL_ADC 表示数据路径为 ADC；仍需同时查看 adc_status 和 connection。
 
-## 双路下拉接线
+## 旧方案：双路 1 MΩ 下拉
 
 PA5 是 P8-26、ADC1_IN5，连接 P11 的 ADC；PA4 是 P8-25、ADC1_IN4，连接 P11 的 DAC，并与摄像头 OV_HREF 共用。依据本机《探索者 V3 硬件参考手册》及 EXPLORER_V3.4.pdf。断电取下 P11 上连接到 ADC 或 DAC 的跳帽，摄像头接口留空。
 
@@ -46,7 +46,7 @@ PA5 是 P8-26、ADC1_IN5，连接 P11 的 ADC；PA4 是 P8-25、ADC1_IN4，连�
 
 ## 构建与烧录
 
-- Keil 选择 TFTLCD 目标后 Rebuild。实际结果见文末。
+- Keil 工程的实际目标名为 `ADC`。历史 Keil 构建结果见下文，本轮未在 Keil 中重编。
 - VS Code 默认构建任务运行 gcc/build.py。HEX 位于同级 CircuitCheck-Phase1-Final.hex。
 - 用户确认后可用 ST-Link 下载并校验，或用 COM8 的 STM32 ROM 下载方式备份目标扇区、写入、读回校验。烧录后以串口出现 seq、vref_mv、adc、connection 和 source 字段确认运行的是新版本。
 - 阶段 2 需等用户确认阶段 1 验收。
@@ -56,3 +56,11 @@ PA5 是 P8-26、ADC1_IN5，连接 P11 的 ADC；PA4 是 P8-25、ADC1_IN4，连�
 - Keil MDK / Arm Compiler 5.06u7：目标 ADC，0 个源码告警，链接 1 个错误 L6047U，镜像 58,060 字节超出本机链接器限制，未生成 Keil HEX。
 - ARM GCC：10 次平均 + 文本版构建成功，零编译错误，6 个链接告警（裸机文件 I/O 桩与 RWX 段）。生成同级 CircuitCheck-Phase1-Final.hex。32 次平均 + CSV 组合在独立验证副本也编译成功。
 - 电脑端绘图检查覆盖 320×240、480×272、800×480，以及零值、正负差值、失败/超时后恢复和重复读数不重画。实板 LCD 效果与连续时长仍列为待验证。
+
+## 云端接管基线
+
+- GitHub `main` 基线为 `477a935ee27f51ed9df175f14757c382cd4213b9`，接管时未发现独立版本标签。开发分支为 `dot/phase1-adc-diagnostics`。
+- 阶段 1 和 EC200U 独立示例的 Keil 工程引用到的 C/汇编文件存在；两份项目都引用未随仓库提交的模板说明 `readme.txt`，它不是编译输入。仅阶段 1 执行本轮 ARM GCC 构建。原电路记录引用的外部完整备份不在仓库内，本轮未访问。
+- 使用 Debian 13 云端、ARM GCC 14.2.1、Binutils 2.44 和 Newlib 4.5.0，从指定提交的净树执行原 `gcc/build.py` 成功。镜像 Flash 地址跨度 63,504 字节；常驻 RAM 5,048 字节，另保留堆和栈共 4,608 字节。历史仓库 HEX 的地址跨度为 60,672 字节；二者不是同一二进制，不推断差异的单一成因。该结果只证明本次 GCC 构建可复现流程，不代表 Keil 构建或实物通过。
+- 原构建链接出现 5 条 Newlib 裸机文件 I/O 桩警告（`_close`、`_fstat`、`_isatty`、`_lseek`、`_read`）；ELF 仍有 RWE LOAD 段。没有用关闭告警的手段掩盖；本轮保留原链接布局。
+- 诊断构建保留原采样设置，双路模式额外保留首样和每个参与平均的原始码；单路模式不转换另一路。当前准备好供实板对照的固件与 [PA5 排查矩阵](HARDWARE.md)，尚未烧录或采集新实测。10 分钟连续运行和用户验收仍待完成。
