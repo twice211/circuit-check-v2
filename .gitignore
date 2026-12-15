@@ -1,0 +1,6 @@
+**/Output/
+*.uvoptx
+*.uvguix.*
+*.log
+.env*
+__pycache__/

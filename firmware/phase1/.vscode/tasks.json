@@ -1,0 +1,11 @@
+{
+  "version": "2.0.0",
+  "tasks": [{
+    "label": "Build CircuitCheck PA5 Light UI (Arm GCC)",
+    "type": "process",
+    "command": "python",
+    "args": ["${workspaceFolder}/gcc/build.py"],
+    "group": {"kind": "build", "isDefault": true},
+    "problemMatcher": "$gcc"
+  }]
+}
