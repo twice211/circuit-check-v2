@@ -1,0 +1,44 @@
+Phase 1 | illustrative PA5 circuits only, not captures or a chip macromodel
+* DC: 3x10k divider loaded by both pulldowns, with and without series resistors.
+VDD supply 0 3.3
+R0 supply x 10k
+R1 x a 10k
+R2 a 0 10k
+R5 x 0 470k
+R4 a 0 470k
+R0s supply xs 10k
+R1s xs asig 10k
+R2s asig 0 10k
+Rs5 xs red 1k
+Rs4 asig black 1k
+R5s red 0 470k
+R4s black 0 470k
+
+* Unplugged: external pad capacitor, pulldown and a switched sample capacitor.
+* Clock on for 480 / 21 MHz; assumed 30 us cadence, not measured HAL timing.
+Vclk gate 0 PULSE(0 1 2u 1n 1n 22.857143u 30u)
+.model swadc SW(Ron=6k Roff=1e15 Vt=0.5 Vh=0.1)
+.subckt probe gate pad hold params: cp=25p
+Rpd pad 0 470k
+Cpad pad 0 {cp} ic=0
+Sacq pad hold gate 0 swadc
+Csh hold 0 4p ic=1.1
+.ends probe
+
+* 1.1 V initial charge is a hypothetical carryover from another channel.
+* No repeated precharge, charge injection, conversion kickback, or digital noise.
+X5 gate p5 h5 probe cp=5p
+X25 gate p25 h25 probe cp=25p
+X100 gate p100 h100 probe cp=100p
+Xpulse gate pin hpulse probe cp=25p
+* Deliberate synthetic current pulse: a sensitivity example, not a fitted event.
+Itest 0 pin PULSE(0 1u 45u 100n 100n 110u 5m)
+
+.options reltol=1e-6 abstol=1e-13 vntol=1e-9
+.tran 20n 330u 0 20n uic
+.meas tran x_direct find v(x) at=325u
+.meas tran a_direct find v(a) at=325u
+.meas tran red_series find v(red) at=325u
+.meas tran black_series find v(black) at=325u
+* EXTRA_MEASURES
+.end

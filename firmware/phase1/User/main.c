@@ -1,19 +1,19 @@
 /**
  ****************************************************************************************************
  * @file        main.c
- * @author      ÕýµãÔ­×ÓÍÅ¶Ó(ALIENTEK)
+ * @author      æ­£ç‚¹åŽŸå­å›¢é˜Ÿ(ALIENTEK)
  * @version     V1.0
  * @date        2021-10-18
- * @brief       µ¥Í¨µÀADC²É¼¯ ÊµÑé
- * @license     Copyright (c) 2020-2032, ¹ãÖÝÊÐÐÇÒíµç×Ó¿Æ¼¼ÓÐÏÞ¹«Ë¾
+ * @brief       å•é€šé“ADCé‡‡é›† å®žéªŒ
+ * @license     Copyright (c) 2020-2032, å¹¿å·žå¸‚æ˜Ÿç¿¼ç”µå­ç§‘æŠ€æœ‰é™å…¬å¸
  ****************************************************************************************************
  * @attention
  *
- * ÊµÑéÆ½Ì¨:ÕýµãÔ­×Ó Ì½Ë÷Õß F407¿ª·¢°å
- * ÔÚÏßÊÓÆµ:www.yuanzige.com
- * ¼¼ÊõÂÛÌ³:www.openedv.com
- * ¹«Ë¾ÍøÖ·:www.alientek.com
- * ¹ºÂòµØÖ·:openedv.taobao.com
+ * å®žéªŒå¹³å°:æ­£ç‚¹åŽŸå­ æŽ¢ç´¢è€… F407å¼€å‘æ¿
+ * åœ¨çº¿è§†é¢‘:www.yuanzige.com
+ * æŠ€æœ¯è®ºå›:www.openedv.com
+ * å…¬å¸ç½‘å€:www.alientek.com
+ * è´­ä¹°åœ°å€:openedv.taobao.com
  *
  ****************************************************************************************************
  */
@@ -31,7 +31,23 @@
 
 extern ADC_HandleTypeDef g_adc_handle;
 
-static HAL_StatusTypeDef read_probe(uint32_t channel, uint16_t *raw)
+#if PROBE_DIAG_MODE
+typedef struct
+{
+    uint16_t raw;
+    /* codes[0] is the existing discarded conversion, never averaged. */
+    uint16_t codes[PROBE_SAMPLES + 1U];
+} ProbeReading;
+#else
+typedef uint16_t ProbeReading;
+#endif
+
+static uint16_t millivolts(uint16_t raw)
+{
+    return (uint16_t)((uint32_t)raw * PROBE_VREF_MV / 4096U);
+}
+
+static HAL_StatusTypeDef read_probe(uint32_t channel, ProbeReading *reading)
 {
     ADC_ChannelConfTypeDef config = {0};
     uint32_t sum = 0;
@@ -56,17 +72,110 @@ static HAL_StatusTypeDef read_probe(uint32_t channel, uint16_t *raw)
             return HAL_TIMEOUT;
         if (stop_status != HAL_OK || result != HAL_OK || code > 4095)
             return HAL_ERROR;
+#if PROBE_DIAG_MODE
+        reading->codes[i] = (uint16_t)code;
+#endif
         if (i != 0)
             sum += code;
     }
-    *raw = (uint16_t)(sum / PROBE_SAMPLES);
+    const uint16_t average = (uint16_t)(sum / PROBE_SAMPLES);
+#if PROBE_DIAG_MODE
+    reading->raw = average;
+#else
+    *reading = average;
+#endif
     return HAL_OK;
 }
+
+#if PROBE_DIAG_MODE
+static const char *adc_status_name(HAL_StatusTypeDef status)
+{
+    if (status == HAL_OK)
+        return "OK";
+    return status == HAL_TIMEOUT ? "TIMEOUT" : "ERROR";
+}
+
+/* Called only after both bursts finish: no UART work between conversions. */
+static void print_capture(const ProbeReading *reading)
+{
+    if (!reading)
+    {
+        printf(",,,,");
+        return;
+    }
+    uint16_t minimum = reading->codes[1], maximum = minimum;
+    for (unsigned int i = 2; i <= PROBE_SAMPLES; ++i)
+    {
+        if (reading->codes[i] < minimum)
+            minimum = reading->codes[i];
+        if (reading->codes[i] > maximum)
+            maximum = reading->codes[i];
+    }
+    printf(",%u,%u,%u,", (unsigned int)reading->codes[0],
+           (unsigned int)minimum, (unsigned int)maximum);
+    for (unsigned int i = 1; i <= PROBE_SAMPLES; ++i)
+        printf("%s%u", i == 1 ? "" : ";", (unsigned int)reading->codes[i]);
+}
+
+static void diagnostic_frame(uint32_t sequence)
+{
+    ProbeReading red, black;
+    const uint8_t use_red = PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY;
+    const uint8_t use_black = PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY;
+    const char *mode = use_red && use_black ? "DUAL" : (use_red ? "PA5_ONLY" : "PA4_ONLY");
+    const uint32_t tick_ms = HAL_GetTick();
+    HAL_StatusTypeDef red_status = use_red ? read_probe(ADC_CHANNEL_5, &red) : HAL_OK;
+    HAL_StatusTypeDef black_status = use_black ? read_probe(ADC_CHANNEL_4, &black) : HAL_OK;
+    HAL_StatusTypeDef status = HAL_OK;
+    if (red_status == HAL_TIMEOUT || black_status == HAL_TIMEOUT)
+        status = HAL_TIMEOUT;
+    else if (red_status != HAL_OK || black_status != HAL_OK)
+        status = HAL_ERROR;
+
+    /* Reject a partial frame, even when the other channel succeeded. */
+    const uint8_t have_red = use_red && status == HAL_OK;
+    const uint8_t have_black = use_black && status == HAL_OK;
+    const uint16_t red_mv = have_red ? millivolts(red.raw) : 0;
+    const uint16_t black_mv = have_black ? millivolts(black.raw) : 0;
+    const int32_t delta = (int32_t)red_mv - black_mv;
+    const int32_t display_mv = use_red && use_black ? delta : (use_red ? red_mv : black_mv);
+    printf("%lu,", (unsigned long)sequence);
+    if (have_black)
+        printf("%u", (unsigned int)black.raw);
+    putchar(',');
+    if (have_red)
+        printf("%u", (unsigned int)red.raw);
+    putchar(',');
+    if (have_black)
+        printf("%u", (unsigned int)black_mv);
+    putchar(',');
+    if (have_red)
+        printf("%u", (unsigned int)red_mv);
+    putchar(',');
+    if (have_red && have_black)
+        printf("%+ld", (long)delta);
+    printf(",%u,%u,%s,UNCONFIRMED,REAL_ADC,%lu,%s",
+           (unsigned int)PROBE_VREF_MV, (unsigned int)PROBE_SAMPLES,
+           adc_status_name(status), (unsigned long)tick_ms, mode);
+    print_capture(have_black ? &black : NULL);
+    print_capture(have_red ? &red : NULL);
+    printf(",%s,%s\r\n", use_black ? adc_status_name(black_status) : "SKIPPED",
+           use_red ? adc_status_name(red_status) : "SKIPPED");
+    fflush(stdout);
+
+    if (status != HAL_OK)
+        adc_ui_invalid(status == HAL_TIMEOUT);
+    else
+        adc_ui_show(red_mv, black_mv, display_mv);
+}
+#endif
 
 int main(void)
 {
     GPIO_InitTypeDef input = {0};
-    uint16_t red, black;
+#if !PROBE_DIAG_MODE
+    ProbeReading red, black;
+#endif
 
     HAL_Init();
     sys_stm32_clock_init(336, 8, 2, 7);
@@ -82,19 +191,27 @@ int main(void)
     HAL_GPIO_Init(GPIOA, &input);
     adc_ui_init();
     uint32_t sequence = 0;
-#if PROBE_CSV
+#if PROBE_DIAG_MODE
+    printf("seq,pa4_raw,pa5_raw,pa4_mv,pa5_mv,delta_mv,vref_mv,samples,adc_status,connection,source,"
+           "tick_ms,mode,pa4_discard,pa4_min,pa4_max,pa4_codes,pa5_discard,pa5_min,pa5_max,pa5_codes,"
+           "pa4_status,pa5_status\r\n");
+    fflush(stdout);
+#elif PROBE_CSV
     puts("seq,pa4_raw,pa5_raw,pa4_mv,pa5_mv,delta_mv,vref_mv,samples,adc_status,connection,source");
 #endif
 
     for (;;)
     {
         ++sequence;
+#if PROBE_DIAG_MODE
+        diagnostic_frame(sequence);
+#else
         HAL_StatusTypeDef red_status = read_probe(ADC_CHANNEL_5, &red);
         HAL_StatusTypeDef black_status = read_probe(ADC_CHANNEL_4, &black);
         if (red_status == HAL_OK && black_status == HAL_OK)
         {
-            uint16_t red_mv = (uint16_t)((uint32_t)red * PROBE_VREF_MV / 4096U);
-            uint16_t black_mv = (uint16_t)((uint32_t)black * PROBE_VREF_MV / 4096U);
+            uint16_t red_mv = millivolts(red);
+            uint16_t black_mv = millivolts(black);
             int32_t delta = (int32_t)red_mv - black_mv;
 #if PROBE_CSV
             printf("%lu,%u,%u,%u,%u,%+ld,%u,%u,OK,UNCONFIRMED,REAL_ADC\r\n",
@@ -124,6 +241,7 @@ int main(void)
 #endif
             adc_ui_invalid(timeout);
         }
+#endif
         LED0_TOGGLE();
         delay_ms(100);
     }

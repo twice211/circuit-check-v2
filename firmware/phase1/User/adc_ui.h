@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 void adc_ui_init(void);
-void adc_ui_show(uint16_t red_mv, uint16_t black_mv, int32_t delta_mv);
+/* Primary value is a signed difference in dual mode, a voltage in single mode. */
+void adc_ui_show(uint16_t red_mv, uint16_t black_mv, int32_t mv);
 void adc_ui_invalid(uint8_t timeout);
 
 #endif

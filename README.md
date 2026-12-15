@@ -23,3 +23,28 @@ Keil 已尝试构建，本机链接器报容量限制 L6047U。阶段 1 HEX 由 
 - [移远 UniKnect 官方仓库](https://github.com/quectel-develop/uniknect-micropython)
 - [涂鸦 TuyaLink 文档](https://developer.tuya.com/cn/docs/iot/device-connection?id=Kb46bqq71kwtd)
 - [嘉立创 EDA 网页版](https://pro.lceda.cn/editor)，具体工程未确认。
+
+## 阶段 1 云端构建与 PA5 诊断
+
+从仓库根目录运行。依赖 Python 3、Arm GNU Toolchain（含 Newlib Nano、`arm-none-eabi-size` 和 `arm-none-eabi-objcopy`）。编译前将示例的 3300 换成万用表量得的 VREF+（mV）；未测量只能用于复现默认构建。
+
+```sh
+python3 firmware/phase1/gcc/build.py
+python3 firmware/phase1/gcc/build.py --mode dual --vref-mv 3300 --samples 10
+python3 firmware/phase1/gcc/build.py --mode pa5 --vref-mv 3300 --samples 10
+python3 firmware/phase1/gcc/build.py --mode pa4 --vref-mv 3300 --samples 10
+```
+
+无参数编译保留原文本输出和文件名。三个诊断版本使用单独输出目录、CSV 串口格式（115200，8N1）与固件名。单路版不转换另一通道、不输出差值；它用于判断换通道是否与尖峰有关，不能替代双路验收。
+
+用户保存串口 CSV 后，再离线检查。拔线和持续运行请分别保存独立文件；第二条命令用于固定接线的双路连续记录，不依赖电脑估算的帧率。
+
+```sh
+python3 tools/analyze_phase1.py red-unplugged.csv --unplugged pa5
+python3 tools/analyze_phase1.py dual-fixed.csv --require-600s
+```
+
+- [接线与 PA5 排查](docs/HARDWARE.md) · [测试记录](docs/TEST_RECORD.md)
+- [项目状态](docs/PROJECT_STATUS.md) · [修改记录](docs/CHANGELOG.md) · [开发路线](docs/ROADMAP.md)
+
+只有用户执行硬件操作和确认验收。请勿将旧版 `hex/`、本轮 GCC 产物、Keil 构建和实板结果混为一谈。
