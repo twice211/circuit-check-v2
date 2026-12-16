@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include "probe_config.h"
-typedef enum { HAL_OK, HAL_ERROR, HAL_TIMEOUT } HAL_StatusTypeDef;
+typedef enum { HAL_OK, HAL_ERROR, HAL_TIMEOUT, HAL_BUSY } HAL_StatusTypeDef;
 typedef struct { uint32_t Channel, Rank, SamplingTime; } ADC_ChannelConfTypeDef;
 typedef struct { uint32_t Pin, Mode, Pull; } GPIO_InitTypeDef;
 typedef int ADC_HandleTypeDef;
@@ -19,7 +19,48 @@ enum { ADC_CHANNEL_4 = 4, ADC_CHANNEL_5 = 5, ADC_SAMPLETIME_480CYCLES = 480,
 static unsigned frame = 1, configured, starts, stops, ch, conversion;
 static unsigned first_channel = RED_ACTIVE ? 5 : 4;
 static unsigned last_channel = BLACK_ACTIVE ? 4 : 5;
+#if PROBE_IS_LOCAL
+static uint32_t simulated_ms;
+static uint32_t HAL_GetTick(void) { return UINT32_MAX - 275U + simulated_ms; }
+#else
 static uint32_t HAL_GetTick(void) { return 1000U + (frame - 1U) * 137U; }
+#endif
+
+#if PROBE_HAS_TELEMETRY
+typedef struct { unsigned gState; } UART_HandleTypeDef;
+enum { HAL_UART_STATE_READY = 1, HAL_UART_STATE_BUSY_TX };
+static UART_HandleTypeDef g_uart1_handle = {HAL_UART_STATE_READY};
+static uint8_t *pending;
+static uint16_t pending_len;
+static char sent[288];
+static HAL_StatusTypeDef HAL_UART_Transmit_IT(UART_HandleTypeDef *handle, uint8_t *line,
+                                               uint16_t count)
+{
+    assert(handle == &g_uart1_handle && handle->gState == HAL_UART_STATE_READY && !pending);
+    assert(count > 2 && count < sizeof(sent) && line[count-2] == '\r' && line[count-1] == '\n');
+    assert(line[0] == '{' && line[count-3] == '}' && !memchr(line, 0, count));
+#if defined(MOCK_TX_STALLED)
+    if (frame == 7) return HAL_BUSY;
+    if (frame == 8) return HAL_ERROR;
+#endif
+    pending = line;
+    pending_len = count;
+    memcpy(sent, line, count);
+    handle->gState = HAL_UART_STATE_BUSY_TX;
+    return HAL_OK;
+}
+static void service_tx(void)
+{
+    if (!pending) return;
+    assert(!memcmp(pending, sent, pending_len));  /* no reuse until IRQ completion */
+#if defined(MOCK_TX_STALLED)
+    if (frame <= 3) return;
+#endif
+    assert(fwrite(pending, 1, pending_len, stdout) == pending_len);
+    pending = NULL;
+    g_uart1_handle.gState = HAL_UART_STATE_READY;
+}
+#endif
 
 static HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *adc, ADC_ChannelConfTypeDef *c)
 {
@@ -75,6 +116,9 @@ static HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *adc)
 #define lcd_init() ((void)0)
 #define lcd_display_dir(n) assert(n==1)
 #define adc_init() ((void)0)
+#if PROBE_IS_LOCAL
+#include "local_board.h"
+#else
 #define LED0_TOGGLE() ((void)0)
 #define lcd_clear(color) ((void)(color))
 static void HAL_GPIO_Init(int port, GPIO_InitTypeDef *g)
@@ -99,7 +143,7 @@ static void lcd_show_string(unsigned x, unsigned y, unsigned w, unsigned h,
                             unsigned size, char *s, uint16_t color)
 {
     lcd_fill(x, y, x+w-1, y+h-1, color);
-#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+#if PROBE_HAS_FIXTURE
     if (!strcmp(s, "RETEST") || !strcmp(s, "NORMAL") || !strcmp(s, "SUSPECT_OPEN"))
     {
         assert((size == 16 || size == 24 || size == 32) && h >= size && strlen(s)*size/2 <= w);
@@ -131,13 +175,20 @@ static void delay_ms(unsigned ms)
         assert(panel.sign_state == ((frame == 2 || frame == 13) ? 3 : 2));
         assert(panel.last_mv[0] == UINT16_MAX && panel.last_mv[1] == UINT16_MAX);
     }
+#if PROBE_HAS_TELEMETRY
+    service_tx();
+#endif
     starts = stops = configured = 0;
-    if (++frame > (PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE ? 27U : 9U)) exit(0);
+    if (++frame > (PROBE_HAS_FIXTURE ? 27U : 9U)) exit(0);
 }
 
+#endif
 #define main firmware_main
 #include "main.c"
 #undef main
+#if PROBE_IS_LOCAL
+#include "local_checks.h"
+#endif
 int main(int argc, char **argv)
 {
     assert(argc == 3);
@@ -145,5 +196,16 @@ int main(int argc, char **argv)
     lcddev.height = (uint16_t)atoi(argv[2]);
     fprintf(stderr, "SYNTHETIC HAL TEST ONLY: not a hardware record.\n");
     (void)HAL_GetTick();
+#if PROBE_HAS_TELEMETRY && defined(MOCK_TX_LIMITS)
+    (void)firmware_main;
+    telemetry_send(UINT32_MAX, UINT32_MAX, 3599, 0, HAL_OK, FIXTURE_SUSPECT_OPEN);
+    service_tx();
+    telemetry_send(0, 0, 0, 3599, HAL_OK, FIXTURE_RETEST);
+    service_tx();
+    telemetry_send(1, 100, 1234, 2345, HAL_BUSY, FIXTURE_NORMAL);
+    service_tx();
+    return telemetry_dropped != 0;
+#else
     return firmware_main();
+#endif
 }
