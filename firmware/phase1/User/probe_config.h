@@ -17,6 +17,7 @@
 #define PROBE_DIAG_DUAL     1
 #define PROBE_DIAG_PA5_ONLY 2
 #define PROBE_DIAG_PA4_ONLY 3
+#define PROBE_DIAG_FIXTURE  4
 #ifndef PROBE_DIAG_MODE
 #define PROBE_DIAG_MODE 0
 #endif
@@ -27,8 +28,8 @@
 #if PROBE_SAMPLES != 10U && PROBE_SAMPLES != 32U
 #error Use 10 or 32 averaged conversions
 #endif
-#if PROBE_DIAG_MODE < 0 || PROBE_DIAG_MODE > PROBE_DIAG_PA4_ONLY
-#error Use 0 (normal), 1 (diagnostic dual), 2 (PA5 only), or 3 (PA4 only)
+#if PROBE_DIAG_MODE < 0 || PROBE_DIAG_MODE > PROBE_DIAG_FIXTURE
+#error Use 0 (normal), 1 (diagnostic dual), 2 (PA5 only), 3 (PA4 only) or 4 (fixture)
 #endif
 
 #endif
