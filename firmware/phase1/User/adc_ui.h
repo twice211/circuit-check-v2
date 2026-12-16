@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "probe_config.h"
 
-#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+#if PROBE_HAS_FIXTURE
 #include "fixture.h"
 void adc_ui_fixture(FixtureState state);
 #endif

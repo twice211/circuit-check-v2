@@ -12,12 +12,15 @@
 #define PROBE_CSV 0
 #endif
 
-/* 0 preserves the original text/CSV formats. Diagnostics always use CSV.
+/* 0 preserves the original text/CSV formats. Modes 6 and 9 emit NDJSON.
  * In a single-channel build the idle channel is never selected or converted. */
 #define PROBE_DIAG_DUAL     1
 #define PROBE_DIAG_PA5_ONLY 2
 #define PROBE_DIAG_PA4_ONLY 3
 #define PROBE_DIAG_FIXTURE  4
+#define PROBE_DIAG_TELEMETRY  6
+#define PROBE_DIAG_KEYMENU    8
+#define PROBE_DIAG_LOCAL      9
 #ifndef PROBE_DIAG_MODE
 #define PROBE_DIAG_MODE 0
 #endif
@@ -28,8 +31,15 @@
 #if PROBE_SAMPLES != 10U && PROBE_SAMPLES != 32U
 #error Use 10 or 32 averaged conversions
 #endif
-#if PROBE_DIAG_MODE < 0 || PROBE_DIAG_MODE > PROBE_DIAG_FIXTURE
-#error Use 0 (normal), 1 (diagnostic dual), 2 (PA5 only), 3 (PA4 only) or 4 (fixture)
+#define PROBE_IS_LOCAL (PROBE_DIAG_MODE == PROBE_DIAG_LOCAL)
+#define PROBE_HAS_TELEMETRY (PROBE_IS_LOCAL || PROBE_DIAG_MODE == PROBE_DIAG_TELEMETRY)
+#define PROBE_HAS_FIXTURE (PROBE_HAS_TELEMETRY || PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE)
+
+#if PROBE_DIAG_MODE < 0 || (PROBE_DIAG_MODE > PROBE_DIAG_FIXTURE && !PROBE_HAS_TELEMETRY && PROBE_DIAG_MODE != PROBE_DIAG_KEYMENU)
+#error Use 0 (normal), 1 (diagnostic dual), 2 (PA5 only), 3 (PA4 only), 4 (fixture), 6 (telemetry), 8 (keymenu) or 9 (local)
+#endif
+#if PROBE_HAS_TELEMETRY && PROBE_CSV
+#error Telemetry uses NDJSON, not CSV
 #endif
 
 #endif

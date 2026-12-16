@@ -22,6 +22,10 @@
 /* Includes ------------------------------------------------------------------*/
 #include "stm32f4xx_it.h"
 #include "stm32f4xx_hal.h"
+#include "probe_config.h"
+#if PROBE_IS_LOCAL
+extern void local_keys_tick(void);
+#endif
 /** @addtogroup STM32F4xx_HAL_Examples
   * @{
   */
@@ -138,6 +142,9 @@ void PendSV_Handler(void)
 void SysTick_Handler(void)
 {
   HAL_IncTick();
+#if PROBE_IS_LOCAL
+  local_keys_tick();
+#endif
 }
 
 /******************************************************************************/

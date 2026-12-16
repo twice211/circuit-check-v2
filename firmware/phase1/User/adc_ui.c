@@ -36,7 +36,7 @@ typedef struct
     uint16_t sign_x, second_x;
     uint8_t sign_state;
     uint8_t last_digits[4];
-#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+#if PROBE_HAS_FIXTURE
     uint8_t last_fixture;
 #endif
     uint8_t ready;
@@ -133,7 +133,7 @@ void adc_ui_init(void)
     const uint16_t radius = h / 30;
     const uint16_t header_height = h >= 320 ? 33 : 24;
     const uint16_t label_height = h >= 320 ? 20 : 14;
-#if PROBE_DIAG_MODE != PROBE_DIAG_FIXTURE
+#if !PROBE_HAS_FIXTURE
     const uint16_t badge_height = h >= 320 ? 36 : 27;
     const uint16_t badge_width = scaled_width(&channel, label_height) + 24;
     const uint16_t badge_x = w - margin - badge_width;
@@ -160,7 +160,7 @@ void adc_ui_init(void)
 
     lcd_clear(PAGE);
     draw_glyph(margin, margin / 2 + 5, &title, header_height, INK, PAGE);
-#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+#if PROBE_HAS_FIXTURE
     panel.last_fixture = UINT8_MAX;  /* Paint the first frame even on an ADC error. */
 #else
     rounded_card(badge_x, badge_y, badge_width, badge_height, (badge_height - 1) / 2, TINT);
@@ -175,6 +175,13 @@ void adc_ui_init(void)
                     PROBE_DIAG_MODE == PROBE_DIAG_PA5_ONLY ? "PA5 ONLY" : "PA4 ONLY", INK);
 #else
     draw_glyph(margin + pad, top + pad, &voltage_label, label_height + 4, SECOND, CARD);
+#if PROBE_IS_LOCAL
+    const uint8_t hint_size = w >= 600U ? 24U : 16U;
+    const uint16_t hint_width = (sizeof("S2 / K0 MENU") - 1U) * hint_size / 2U;
+    g_back_color = CARD;
+    lcd_show_string(w - margin - pad - hint_width, top + pad, hint_width,
+                    hint_size, hint_size, "S2 / K0 MENU", BADGE_BLUE);
+#endif
 #endif
     panel.sign_x = margin + pad;
     x = panel.sign_x + w / 12;
@@ -215,7 +222,7 @@ void adc_ui_init(void)
     panel.ready = 1;
 }
 
-#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+#if PROBE_HAS_FIXTURE
 /* Replace only the upper-right badge. Repaint its whole footprint so a
  * long SUSPECT_OPEN label cannot leave trailing letters on shorter ones. */
 void adc_ui_fixture(FixtureState state)
