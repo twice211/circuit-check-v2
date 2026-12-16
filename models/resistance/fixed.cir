@@ -1,0 +1,22 @@
+CircuitCheck: passive fixed reference, isolated resistor only. Synthetic DC.
+* RPD=1e15 approximates removed pull-downs; RX=1e15 approximates open.
+* RX=1e-3 is the synthetic wire. IL4,IL5 are hypothetical ADC leakage sinks.
+.param RREF=10000 RX=10000 RPD=1e15 IL4=0 IL5=0
+VDD vdd 0 3.3
+Rtop vdd s 10k
+Rbottom s 0 10k
+Rreference s x {RREF}
+Rdut x 0 {RX}
+Rs4 s pa4 1k
+Rs5 x pa5 1k
+Rpd4 pa4 0 {RPD}
+Rpd5 pa5 0 {RPD}
+I4 pa4 0 {IL4}
+I5 pa5 0 {IL5}
+.control
+set numdgt=12
+op
+print v(pa4) v(pa5)
+quit
+.endc
+.end

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="990" viewBox="0 0 1440 990" role="img" aria-labelledby="title desc">
+<title id="title">电路智检｜离线电阻专用接线</title>
+<desc id="desc">板载三点三伏经十千欧到 S，S 经十千欧接地。S 经十千欧参考电阻到 X，待测电阻接在 X 和地之间。S 经一千欧接 PA4，X 经一千欧接 PA5。要先拆掉原有两只四百七十千欧下拉。</desc>
+<rect width="1440" height="990" fill="#f5f7fb"/>
+<g font-family="Noto Sans CJK SC, Microsoft YaHei, sans-serif" fill="#172b42">
+  <text x="65" y="62" font-size="23" fill="#087c78" font-weight="bold">电路智检 V2.0　/　STM32F407ZGT6　/　RESISTANCE</text>
+  <text x="64" y="123" font-size="45" font-weight="bold">测离线电阻：先断电，再换线</text>
+  <text x="1378" y="117" text-anchor="end" font-size="25" fill="#6a788b">固定量程实验版 · 待实物验证</text>
+  <rect x="60" y="154" width="1320" height="81" rx="13" fill="#fff0da"/>
+  <text x="86" y="205" font-size="28" font-weight="bold" fill="#814316">拆掉原分压夹具和两只 470 kΩ 下拉。只接已脱离电路、断电且放电的单只电阻。</text>
+  <rect x="60" y="258" width="1320" height="478" rx="22" fill="white" stroke="#dae4ed" stroke-width="2"/>
+  <g fill="none" stroke="#24405d" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M129 350 H704"/>
+    <path d="M386 350 V680 M633 350 V680 M127 680 H633"/>
+    <path d="M633 350 H1056"/>
+    <path d="M633 530 H1056" stroke="#bd3b33"/>
+    <rect x="202" y="332" width="111" height="36" fill="white" rx="3"/>
+    <rect x="368" y="446" width="36" height="110" fill="white" rx="3"/>
+    <rect x="615" y="397" width="36" height="92" fill="#d4f5ec" stroke="#087b71" rx="3"/>
+    <rect x="615" y="565" width="36" height="80" fill="#e7f6fa" stroke="#0d7291" rx="3"/>
+    <rect x="817" y="332" width="112" height="36" fill="white" rx="3"/>
+    <rect x="817" y="512" width="112" height="36" fill="white" stroke="#bd3b33" rx="3"/>
+    <circle cx="129" cy="350" r="8" fill="white"/>
+    <circle cx="129" cy="680" r="8" fill="white"/>
+    <circle cx="386" cy="350" r="7" fill="#24405d"/>
+    <circle cx="386" cy="680" r="7" fill="#24405d"/>
+    <circle cx="633" cy="350" r="8" fill="#24405d"/>
+    <circle cx="633" cy="530" r="8" fill="#bd3b33" stroke="#bd3b33"/>
+  </g>
+  <g font-size="24">
+    <text x="99" y="309" font-weight="bold">板上 3V3</text><text x="258" y="309" text-anchor="middle">10 kΩ</text>
+    <text x="99" y="652" font-weight="bold">板上 GND</text>
+    <text x="340" y="510" text-anchor="end">10 kΩ</text>
+    <text x="629" y="321" text-anchor="middle" font-size="33" font-weight="bold">S</text>
+    <text x="675" y="452" fill="#087b71" font-weight="bold">参考 10 kΩ · 1%</text>
+    <text x="594" y="540" text-anchor="end" font-size="33" fill="#bd3b33" font-weight="bold">X</text>
+    <text x="672" y="615" fill="#0d7291" font-weight="bold">Rx 待测</text>
+    <text x="873" y="311" text-anchor="middle">1 kΩ</text>
+    <text x="873" y="494" text-anchor="middle">1 kΩ</text>
+    <rect x="1056" y="304" width="271" height="93" rx="13" fill="#edf2f7"/>
+    <text x="1078" y="345" font-size="27" font-weight="bold">PA4 黑笔 · 测 S</text>
+    <text x="1078" y="379" fill="#52708a">P8-25　ADC1_IN4</text>
+    <rect x="1056" y="484" width="271" height="93" rx="13" fill="#fcece9"/>
+    <text x="1078" y="525" font-size="27" fill="#a8342c" font-weight="bold">PA5 红笔 · 测 X</text>
+    <text x="1078" y="559" fill="#94473b">P8-26　ADC1_IN5</text>
+    <text x="1325" y="664" text-anchor="end" font-size="25" font-weight="bold">黑笔是输入端，不是地线。</text>
+    <text x="1325" y="700" text-anchor="end" fill="#60758b">按实板丝印确认针脚；断开 P11 的 ADC–TPAD。</text>
+  </g>
+  <text x="66" y="790" font-size="27" font-weight="bold">3.300 V 理论值　/　每次断电只换 Rx，两根采样线都保留</text>
+  <g font-size="26">
+    <text x="67" y="846" font-weight="bold" fill="#087b71">先接 10 kΩ</text>
+    <text x="67" y="887">S ≈ 1.320 V　X ≈ 0.660 V</text>
+    <text x="517" y="846" font-weight="bold" fill="#087b71">再取下 Rx，留空</text>
+    <text x="517" y="887">S ≈ X ≈ 1.650 V</text>
+    <text x="934" y="846" font-weight="bold" fill="#087b71">最后仅短接 X 与 GND</text>
+    <text x="934" y="887">S ≈ 1.100 V　X ≈ 0 V</text>
+  </g>
+  <path d="M65 919H1375" stroke="#c8d6e1" stroke-width="2"/>
+  <text x="66" y="961" font-size="23" fill="#814316">禁止短接电源、外接电压或测带电电路。接 ADC 前先核实两点对地均在 0 至实测 VREF+ 内。</text>
+</g>
+</svg>
