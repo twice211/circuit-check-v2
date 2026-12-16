@@ -11,8 +11,22 @@ static const InaConfig cfg = {
     INA_ID_ONLY_BUILD, INA_NOMINAL_R100
 };
 
-static I2C_HandleTypeDef i2c;
+/* DS8626 table 9: both pairs use I2C1 AF4. Never sample or drive the
+ * other pair as a fallback. This is a compile-time wiring choice. */
+#ifndef INA_USE_PB67
+#define INA_USE_PB67 0
+#endif
+#if INA_USE_PB67 == 1
+#define LINES (GPIO_PIN_6 | GPIO_PIN_7)
+#define PIN_LABEL "PB6:SCL PB7:SDA"
+#elif INA_USE_PB67 == 0
 #define LINES (GPIO_PIN_8 | GPIO_PIN_9)
+#define PIN_LABEL "PB8:SCL PB9:SDA"
+#else
+#error Expected INA_USE_PB67 0 or 1
+#endif
+
+static I2C_HandleTypeDef i2c;
 
 static void release_lines(void)
 {
@@ -83,7 +97,7 @@ static void show(InaStatus status, const InaFrame *f)
 {
     char buf[40];
     const int valid = ina_valid(status);
-    snprintf(buf, sizeof(buf), "%s 0x%02X   PB8:SCL PB9:SDA",
+    snprintf(buf, sizeof(buf), "%s 0x%02X   " PIN_LABEL,
              cfg.id_only ? "ID ONLY" : (cfg.nominal_r100 ? "R100" : "INA226"),
              (unsigned)cfg.address);
     row(0, buf, BLACK);

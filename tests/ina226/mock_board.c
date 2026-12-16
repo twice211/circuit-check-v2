@@ -11,15 +11,19 @@ typedef struct { unsigned ClockSpeed, DutyCycle, AddressingMode, DualAddressMode
 typedef struct { unsigned Instance; I2C_InitTypeDef Init; } I2C_HandleTypeDef;
 typedef struct { unsigned IDR; } Port;
 typedef enum { HAL_OK, HAL_BUSY, HAL_ERROR, HAL_TIMEOUT } HAL_StatusTypeDef;
-enum { GPIO_PIN_4 = 16, GPIO_PIN_8 = 256, GPIO_PIN_9 = 512, GPIO_PIN_SET = 1,
+enum { GPIO_PIN_4 = 16, GPIO_PIN_6 = 64, GPIO_PIN_7 = 128,
+       GPIO_PIN_8 = 256, GPIO_PIN_9 = 512, GPIO_PIN_SET = 1,
        GPIO_MODE_INPUT = 0, GPIO_MODE_AF_OD = 4, GPIO_NOPULL = 0, GPIO_PULLUP = 1,
        GPIO_SPEED_FREQ_HIGH = 2, GPIO_AF4_I2C1 = 4, I2C1 = 1, I2C_DUTYCYCLE_2 = 2,
        I2C_ADDRESSINGMODE_7BIT = 7, I2C_DUALADDRESS_DISABLE = 0,
        I2C_GENERALCALL_DISABLE = 0, I2C_NOSTRETCH_DISABLE = 0, I2C_MEMADD_SIZE_8BIT = 1,
        HAL_I2C_ERROR_AF = 4, HAL_I2C_ERROR_TIMEOUT = 32, WHITE = 65535, BLACK = 0, RED = 1, BLUE = 2 };
 static Port portb, porte;
+static const unsigned selected = INA_USE_PB67 ? 192U : 768U;
+static const unsigned ignored = INA_USE_PB67 ? 768U : 192U;
+static const unsigned selected_scl = INA_USE_PB67 ? 64U : 256U;
 static unsigned tick, active, releases, reads, clocks, initializations, key_count, scenario;
-static unsigned drawing, key_phase;
+static unsigned drawing, key_phase, id_done;
 static struct { unsigned width, height; } lcddev;
 static char screen[8][37];
 
@@ -46,11 +50,11 @@ static void HAL_GPIO_Init(Port *p, GPIO_InitTypeDef *g)
     if (p == GPIOE) {
         assert(g->Pin == 16 && g->Mode == GPIO_MODE_INPUT && g->Pull == GPIO_PULLUP);
     } else {
-        assert(p == GPIOB && g->Pin == 768 && g->Pull == GPIO_NOPULL);
+        assert(p == GPIOB && g->Pin == selected && g->Pull == GPIO_NOPULL);
         if (g->Mode == GPIO_MODE_INPUT) { active = 0; ++releases; }
         else {
             assert(g->Mode == GPIO_MODE_AF_OD && g->Alternate == GPIO_AF4_I2C1);
-            assert(key_phase == 70 && !active && clocks && portb.IDR == 768);
+            assert(key_phase == 70 && !active && clocks && (portb.IDR & selected) == selected);
             active = 1;
         }
     }
@@ -59,6 +63,16 @@ static unsigned HAL_GPIO_ReadPin(Port *p, unsigned pin)
 {
     assert(p == GPIOE && pin == GPIO_PIN_4 && !active);
     assert(++key_count < 250);
+    if (scenario == 10 || id_done) {
+        /* A held-at-boot KEY0 does not arm; a subsequent stable release
+         * alone also cannot re-arm after a completed ID sequence. */
+        assert(!clocks && reads == (id_done ? 4U : 0U) && releases == (id_done ? 2U : 1U));
+        if (key_count == 150) {
+            fprintf(stderr, "SYNTHETIC inactive reads=%u releases=%u\n", reads, releases);
+            exit(0);
+        }
+        return id_done;
+    }
     /* Stuck low 30 polls, release 4 polls; bounce low 10, high 1;
      * 21 low polls, finally release for 4 more. */
     ++key_phase;
@@ -106,6 +120,7 @@ static void lcd_show_string(unsigned x, unsigned y, unsigned w, unsigned h, unsi
     if (drawing == 1) {
         assert(!reads && !clocks && !active && !key_count && releases == 1);
         assert(strstr(screen[1],"LOCKED"));
+        assert(strstr(screen[0], INA_USE_PB67 ? "PB6:SCL PB7:SDA" : "PB8:SCL PB9:SDA"));
         return;
     }
     if (scenario == 0 && !INA_ID_ONLY_BUILD && drawing == 2) {
@@ -118,12 +133,14 @@ static void lcd_show_string(unsigned x, unsigned y, unsigned w, unsigned h, unsi
     assert(!active && !clocks && releases == 2);
     if (scenario == 0 && INA_ID_ONLY_BUILD) {
         assert(reads == 4 && strstr(screen[1],"ID_OK") && strstr(screen[2],"2261"));
+        id_done = 1;
+        return;
     } else {
         assert(strstr(screen[2],"--") && strstr(screen[3],"--"));
         assert(strstr(screen[4],"--") && strstr(screen[5],"--"));
     }
-    if (scenario == 1 || scenario == 2) assert(!reads);
-    if (scenario == 1) assert(!initializations);
+    if (scenario == 1 || scenario == 2 || scenario == 9) assert(!reads);
+    if (scenario == 1 || scenario == 9) assert(!initializations);
     if (scenario == 8) assert(reads == 2);
     if (scenario == 0 && !INA_ID_ONLY_BUILD) {
         assert(reads == 9 && drawing == 3);
@@ -142,6 +159,9 @@ int main(int argc, char **argv)
     lcddev.width = (unsigned)atoi(argv[1]);
     lcddev.height = (unsigned)atoi(argv[2]);
     scenario = (unsigned)atoi(argv[3]);
-    portb.IDR = scenario == 1 ? 256 : 768;
+    /* A low on either selected wire must fail even if both unselected
+     * wires are high; conversely, ignore both unselected wires being low. */
+    portb.IDR = scenario == 1 ? (ignored | selected_scl) :
+                scenario == 9 ? (ignored | (selected ^ selected_scl)) : selected;
     return ina_main();
 }

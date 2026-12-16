@@ -53,17 +53,20 @@ class Ina226(unittest.TestCase):
                 path = out / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
-            for identify, nominal, addr in ((1, 0, 64), (0, 0, 79), (0, 1, 64)):
+            for identify, nominal, addr, pb67 in (
+                    (1, 0, 64, 0), (0, 0, 79, 0), (0, 1, 64, 0),
+                    (1, 0, 64, 1), (1, 0, 73, 1)):
                 exe = compile_test(out, "mock_board.c",
                                    f"-DINA_ADDRESS={addr}", f"-DINA_ID_ONLY_BUILD={identify}",
                                    f"-DINA_NOMINAL_R100={nominal}", f"-DINA_SHUNT_UOHM={100000*nominal}",
-                                   f"-DINA_LIMIT_MA={10*nominal}", "-DINA_POLARITY_CHECKED=0")
+                                   f"-DINA_LIMIT_MA={10*nominal}", "-DINA_POLARITY_CHECKED=0",
+                                   f"-DINA_USE_PB67={pb67}")
                 ok = "R100_EST" if nominal else "RAW_ONLY"
                 for size in [(320, 240), (480, 272), (800, 480)]:
                     for idx, status in enumerate(["", "LINE_LOW", "I2C_INIT", "NACK", "BUSY",
-                                                  "TIMEOUT", "TIMEOUT", "IO_ERROR", "BAD_ID"]):
+                                                  "TIMEOUT", "TIMEOUT", "IO_ERROR", "BAD_ID", "LINE_LOW", "LOCKED"]):
                         rows = run_test(exe, *size, idx)
-                        expected = [status] if idx else (["ID_OK"] if identify else [ok, "TIMEOUT"])
+                        expected = [] if idx == 10 else [status] if idx else (["ID_OK"] if identify else [ok, "TIMEOUT"])
                         self.assertEqual([r["status"] for r in rows], ["LOCKED", *expected])
                         self.assertTrue(all(r["addr7"] == f"0x{addr:02X}" for r in rows))
 
@@ -73,7 +76,8 @@ class Ina226(unittest.TestCase):
                       "--ina-id-only --ina-r100", "--ina-r100 --shunt-uohm 10000",
                       "--ina-r100 --limit-ma 101", "--ina-id-only --limit-ma 1",
                       "--shunt-uohm 1000000 --limit-ma 71", "--samples 32", "--csv",
-                      "--vref-mv 3300", "--mode normal --ina-id-only"):
+                      "--vref-mv 3300", "--mode normal --ina-id-only", "--ina-pins pd67",
+                      "--ina-pins auto", "--mode normal --ina-pins pb89"):
             result = subprocess.run([sys.executable, PHASE1 / "gcc" / "build.py",
                                      "--mode", "ina226", *flags.split()],
                                     capture_output=True, text=True, timeout=5)
