@@ -9,15 +9,18 @@ import xml.etree.ElementTree as ET
 root = Path(__file__).resolve().parent.parent
 
 modes = {"normal": (0, "Final"), "dual": (1, "Dual"), "pa5": (2, "PA5"),
-         "pa4": (3, "PA4"), "fixture": (4, "Fixture")}
+         "pa4": (3, "PA4"), "fixture": (4, "Fixture"),
+         "telemetry": (6, "Telemetry-Serial")}
 parser = argparse.ArgumentParser(description="Build CircuitCheck from the Phase 1 Keil target with Arm GCC")
 parser.add_argument("--mode", choices=modes, default="normal",
-                    help="diagnostics always emit CSV; fixture is only for the 3.3 V X/A divider")
+                    help="fixture (CSV) and telemetry (NDJSON) target the 3.3 V X/A divider")
 parser.add_argument("--samples", type=int, choices=(10, 32))
 parser.add_argument("--vref-mv", type=int, help="measured ADC reference in mV (1800..3600)")
 parser.add_argument("--csv", action="store_true", help="use the original CSV format in normal mode")
 parser.add_argument("--out-dir", type=Path, help="output directory relative to the caller or absolute")
 args = parser.parse_args()
+if args.mode == "telemetry" and args.csv:
+    parser.error("telemetry uses NDJSON; omit --csv")
 if args.vref_mv is not None and not 1800 <= args.vref_mv <= 3600:
     parser.error("--vref-mv must be in 1800..3600")
 
@@ -32,6 +35,8 @@ target = ET.parse(project).find("./Targets/Target")
 controls = target.find("./TargetOption/TargetArmAds/Cads/VariousControls")
 mode, label = modes[args.mode]
 stem = ("CircuitCheck-Phase2-" if args.mode == "fixture" else "CircuitCheck-Phase1-") + label
+if args.mode == "telemetry":
+    stem = "CircuitCheck-Sprint-" + label
 default = root / "Output/GCC"
 build = args.out_dir.resolve() if args.out_dir else (default / args.mode if mode else default)
 build.mkdir(parents=True, exist_ok=True)
