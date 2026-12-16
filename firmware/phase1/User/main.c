@@ -159,10 +159,20 @@ static void diagnostic_frame(uint32_t sequence)
            adc_status_name(status), (unsigned long)tick_ms, mode);
     print_capture(have_black ? &black : NULL);
     print_capture(have_red ? &red : NULL);
+#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+    static FixtureFilter filter;
+    const FixtureState state = fixture_update(&filter, have_red && have_black, red_mv, black_mv);
+    printf(",%s,%s,%s\r\n", adc_status_name(black_status), adc_status_name(red_status),
+           fixture_name(state));
+#else
     printf(",%s,%s\r\n", use_black ? adc_status_name(black_status) : "SKIPPED",
            use_red ? adc_status_name(red_status) : "SKIPPED");
+#endif
     fflush(stdout);
 
+#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+    adc_ui_fixture(state);
+#endif
     if (status != HAL_OK)
         adc_ui_invalid(status == HAL_TIMEOUT);
     else
@@ -194,7 +204,11 @@ int main(void)
 #if PROBE_DIAG_MODE
     printf("seq,pa4_raw,pa5_raw,pa4_mv,pa5_mv,delta_mv,vref_mv,samples,adc_status,connection,source,"
            "tick_ms,mode,pa4_discard,pa4_min,pa4_max,pa4_codes,pa5_discard,pa5_min,pa5_max,pa5_codes,"
-           "pa4_status,pa5_status\r\n");
+           "pa4_status,pa5_status"
+#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+           ",fixture_state"
+#endif
+           "\r\n");
     fflush(stdout);
 #elif PROBE_CSV
     puts("seq,pa4_raw,pa5_raw,pa4_mv,pa5_mv,delta_mv,vref_mv,samples,adc_status,connection,source");

@@ -28,7 +28,7 @@ static HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *adc, ADC_Chann
     ++configured;
     ch = c->Channel;
     conversion = 0;
-    return (frame == 3 && ch == last_channel) ? HAL_ERROR : HAL_OK;
+    return ((frame == 3 || frame == 20) && ch == last_channel) ? HAL_ERROR : HAL_OK;
 }
 static HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *adc)
 {
@@ -40,7 +40,8 @@ static HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *adc)
 static HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *adc, uint32_t timeout)
 {
     assert(adc == &g_adc_handle && timeout == 10 && starts == stops + 1);
-    return (frame == 2 && ch == first_channel && conversion == 3) ? HAL_TIMEOUT : HAL_OK;
+    return ((frame == 2 || frame == 13) && ch == first_channel && conversion == 3)
+           ? HAL_TIMEOUT : HAL_OK;
 }
 static uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *adc)
 {
@@ -50,6 +51,13 @@ static uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *adc)
     if (frame == 7) return ch == 5 ? 4095 : 0;
     if (frame == 8) return 0;
     if (frame == 9 && ch == 5) return conversion == 3 ? 4000 : 10;
+    /* Only fixture mode continues past frame 9. Normal -> red low -> normal,
+       with a red timeout (13), black error (20) and missing reference (24). */
+    if (frame >= 10)
+    {
+        if (ch == 4) return frame == 24 ? 0 : 1350;
+        return frame >= 17 && frame <= 24 ? 10 : 2700;
+    }
     return (ch == 5 ? 0 : 1300) + conversion - 1;
 }
 static HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *adc)
@@ -91,6 +99,15 @@ static void lcd_show_string(unsigned x, unsigned y, unsigned w, unsigned h,
                             unsigned size, char *s, uint16_t color)
 {
     lcd_fill(x, y, x+w-1, y+h-1, color);
+#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+    if (!strcmp(s, "RETEST") || !strcmp(s, "NORMAL") || !strcmp(s, "SUSPECT_OPEN"))
+    {
+        assert((size == 16 || size == 24 || size == 32) && h >= size && strlen(s)*size/2 <= w);
+        assert(y+h <= lcddev.height/6U + 8U);
+        fprintf(stderr, "BADGE %u %s\n", frame, s);
+        return;
+    }
+#endif
     assert(size == 16 && strlen(s)*8 <= w);
     if (!strcmp(s, "OFF")) ++off_label;
     if (!strcmp(s, RED_ACTIVE ? "PA5 ONLY" : "PA4 ONLY")) ++single_label;
@@ -101,20 +118,21 @@ static void delay_ms(unsigned ms)
 {
     assert(ms == 100 && starts == stops && configured == RED_ACTIVE + BLACK_ACTIVE);
     assert(panel.ready && off_label == !(RED_ACTIVE && BLACK_ACTIVE) && off_label == single_label);
-    if (frame == 1 || frame >= 7)
+    if (frame == 1 || (frame >= 7 && frame != 13 && frame != 20))
     {
         assert(starts == configured * (PROBE_SAMPLES + 1));
-        assert(panel.sign_state == (RED_ACTIVE && BLACK_ACTIVE && (frame == 1 || frame == 9)));
+        int negative = frame == 1 || frame == 9 || (frame >= 17 && frame <= 23);
+        assert(panel.sign_state == (RED_ACTIVE && BLACK_ACTIVE && negative));
         assert((panel.last_mv[0] != UINT16_MAX) == RED_ACTIVE);
         assert((panel.last_mv[1] != UINT16_MAX) == BLACK_ACTIVE);
     }
     else
     {
-        assert(panel.sign_state == (frame == 2 ? 3 : 2));
+        assert(panel.sign_state == ((frame == 2 || frame == 13) ? 3 : 2));
         assert(panel.last_mv[0] == UINT16_MAX && panel.last_mv[1] == UINT16_MAX);
     }
     starts = stops = configured = 0;
-    if (++frame == 10) exit(0);
+    if (++frame > (PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE ? 27U : 9U)) exit(0);
 }
 
 #define main firmware_main

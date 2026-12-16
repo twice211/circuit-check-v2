@@ -36,6 +36,9 @@ typedef struct
     uint16_t sign_x, second_x;
     uint8_t sign_state;
     uint8_t last_digits[4];
+#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+    uint8_t last_fixture;
+#endif
     uint8_t ready;
 } Panel;
 
@@ -130,10 +133,12 @@ void adc_ui_init(void)
     const uint16_t radius = h / 30;
     const uint16_t header_height = h >= 320 ? 33 : 24;
     const uint16_t label_height = h >= 320 ? 20 : 14;
+#if PROBE_DIAG_MODE != PROBE_DIAG_FIXTURE
     const uint16_t badge_height = h >= 320 ? 36 : 27;
     const uint16_t badge_width = scaled_width(&channel, label_height) + 24;
     const uint16_t badge_x = w - margin - badge_width;
     const uint16_t badge_y = margin / 2 + 5;
+#endif
     const uint16_t label_y = stats_y + pad;
     uint16_t x, dot_width, digit_width, number_gap, unit_height;
     unsigned int i;
@@ -155,9 +160,13 @@ void adc_ui_init(void)
 
     lcd_clear(PAGE);
     draw_glyph(margin, margin / 2 + 5, &title, header_height, INK, PAGE);
+#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+    panel.last_fixture = UINT8_MAX;  /* Paint the first frame even on an ADC error. */
+#else
     rounded_card(badge_x, badge_y, badge_width, badge_height, (badge_height - 1) / 2, TINT);
     draw_glyph(badge_x + 12, badge_y + (badge_height - label_height) / 2,
                &channel, label_height, BADGE_BLUE, TINT);
+#endif
 
     rounded_card(margin, top, w - 2 * margin, split - top, radius, CARD);
 #if PROBE_DIAG_MODE == PROBE_DIAG_PA5_ONLY || PROBE_DIAG_MODE == PROBE_DIAG_PA4_ONLY
@@ -205,6 +214,34 @@ void adc_ui_init(void)
     panel.sign_state = 0;
     panel.ready = 1;
 }
+
+#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+/* Replace only the upper-right badge. Repaint its whole footprint so a
+ * long SUSPECT_OPEN label cannot leave trailing letters on shorter ones. */
+void adc_ui_fixture(FixtureState state)
+{
+    if (!panel.ready || panel.last_fixture == state)
+        return;
+
+    const uint16_t w = lcddev.width, h = lcddev.height, margin = w / 23;
+    const uint8_t size = w >= 600 && h >= 320 ? 32 : (w >= 400 ? 24 : 16);
+    const uint16_t height = h >= 320 ? 36 : 27;
+    const uint16_t width = (sizeof("SUSPECT_OPEN") - 1) * size / 2 + 24;
+    const uint16_t x = w - margin - width, y = margin / 2 + 5;
+    const uint16_t bg = state == FIXTURE_NORMAL ? RGB565(0, 112, 75) :
+                        state == FIXTURE_SUSPECT_OPEN ? RGB565(176, 35, 44) :
+                        RGB565(144, 88, 0);
+    char label[sizeof("SUSPECT_OPEN")];
+    snprintf(label, sizeof(label), "%s", fixture_name(state));
+    const uint16_t text_width = strlen(label) * size / 2;
+    rounded_card(x, y, width, height, (height - 1) / 2, bg);
+    g_back_color = bg;
+    lcd_show_string(x + (width - text_width) / 2, y + (height - size) / 2,
+                    text_width, size, size, label, CARD);
+    g_back_color = CARD;
+    panel.last_fixture = (uint8_t)state;
+}
+#endif
 
 static void show_probe(uint16_t x, uint16_t mv, unsigned int probe)
 {

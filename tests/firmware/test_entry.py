@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools import analyze_phase1
+from tools import analyze_phase1, fixture_replay
 
 HERE = Path(__file__).resolve().parent
 USER = HERE.parents[1] / "firmware" / "phase1" / "User"
@@ -31,6 +31,13 @@ class FirmwareEntry(unittest.TestCase):
                                         capture_output=True, text=True, timeout=5)
                 self.assertIn("SYNTHETIC", result.stderr)
                 snapshots.append(result.stdout.splitlines())
+                if snapshots[-1][0].endswith(",fixture_state"):
+                    rows = list(csv.DictReader(snapshots[-1]))
+                    paints = [f"BADGE {row['seq']} {row['fixture_state']}"
+                              for i, row in enumerate(rows)
+                              if not i or row["fixture_state"] != rows[i-1]["fixture_state"]]
+                    self.assertEqual([s for s in result.stderr.splitlines() if s.startswith("BADGE ")],
+                                     paints)
             self.assertEqual(snapshots[0], snapshots[1])
             self.assertEqual(snapshots[0], snapshots[2])
             return snapshots[0]
@@ -72,6 +79,27 @@ class FirmwareEntry(unittest.TestCase):
         lines = self.run_board("-DPROBE_CSV=1")
         self.assertEqual(lines[0].split(","), analyze_phase1.LEGACY)
         self.check_csv(lines, "DUAL", 10, 3300)
+
+    def test_fixture_status_lcd_and_recovery(self):
+        with tempfile.TemporaryDirectory() as folder:
+            exe = fixture_replay.build_classifier(folder)
+            for n, vref in ((10, 3300), (32, 3210)):
+                with self.subTest(n=n, vref=vref):
+                    lines = self.run_board("-DPROBE_DIAG_MODE=4", f"-DPROBE_SAMPLES={n}U",
+                                           f"-DPROBE_VREF_MV={vref}U")
+                    self.assertEqual(lines[0].split(","), fixture_replay.FIXTURE)
+                    self.check_csv([s.rsplit(",", 1)[0] for s in lines[:10]], "DUAL", n, vref)
+                    rows = list(csv.DictReader(lines))
+                    labels = {12: "NORMAL", 16: "NORMAL", 19: "SUSPECT_OPEN",
+                              23: "SUSPECT_OPEN", 27: "NORMAL"}
+                    self.assertEqual([r["fixture_state"] for r in rows],
+                                     [labels.get(i, "RETEST") for i in range(1, 28)])
+                    self.assertEqual(rows[12]["pa5_status"], "TIMEOUT")
+                    self.assertEqual(rows[19]["pa4_status"], "ERROR")
+                    self.assertEqual(rows[23]["pa4_mv"], "0")
+                    report = fixture_replay.replay(exe, lines)
+                    self.assertEqual(report["adc_errors"], 7)
+                    self.assertEqual((report["compared"], report["mismatches"]), (27, 0))
 
     def test_diagnostic_modes(self):
         for num, mode in enumerate(("DUAL", "PA5_ONLY", "PA4_ONLY"), 1):
