@@ -15,6 +15,11 @@ static int read_sda(void)
 }
 #include "stock5510_id_wire.h"
 #include "stock5510_id_gate.h"
+#ifdef EXPECT_STOCK5510_ALT
+enum { EXPECT_TX=0xba, EXPECT_RX=0xbb };
+#else
+enum { EXPECT_TX=0x28, EXPECT_RX=0x29 };
+#endif
 static void bit(int v,int r){assert(count<512); drive[count]=v; value[count++]=r;}
 static void outgoing(unsigned v,int nack)
 {
@@ -28,12 +33,12 @@ static void incoming(unsigned v,int last)
 }
 static void make_read(const uint8_t p[4])
 {
-    bit(1,1); outgoing(0x28,0); outgoing(0x81,0); outgoing(0x40,0);
-    bit(1,1); outgoing(0x29,0);
+    bit(1,1); outgoing(EXPECT_TX,0); outgoing(0x81,0); outgoing(0x40,0);
+    bit(1,1); outgoing(EXPECT_RX,0);
     for (unsigned i=0;i<4;++i) incoming(p[i],i==3);
     bit(1,1);
 }
-static void no_device(void){ bit(1,1); outgoing(0x28,1); bit(1,1); }
+static void no_device(void){ bit(1,1); outgoing(EXPECT_TX,1); bit(1,1); }
 static void checked(void){assert(pos==count && clk && data); pos=count=0;}
 static void test_wire(void)
 {
@@ -45,9 +50,9 @@ static void test_wire(void)
     bit(1,0); assert(read_id_pair(first,second)==ID_IO_ERR); checked();
     no_device(); assert(read_id_pair(first,second)==ID_NO_ACK); checked();
     make_read(known); no_device(); assert(read_id_pair(first,second)==ID_IO_ERR); checked();
-    bit(1,1); outgoing(0x28,0); outgoing(0x81,1);
+    bit(1,1); outgoing(EXPECT_TX,0); outgoing(0x81,1);
     assert(read_id_pair(first,second)==ID_IO_ERR); checked();
-    bit(1,1); bit(0,1); /* one bit disagrees while transmitted */
+    bit(1,1); bit(EXPECT_TX >> 7, !(EXPECT_TX >> 7)); /* collide on first address bit */
     assert(read_id_pair(first,second)==ID_IO_ERR); checked();
     for (int k=0;k<2;k++) {
         make_read(arbitrary); make_read(k ? known : arbitrary);
