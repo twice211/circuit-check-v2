@@ -88,6 +88,9 @@ static HAL_StatusTypeDef read_probe(uint32_t channel, ProbeReading *reading)
 }
 
 #if PROBE_DIAG_MODE
+#if PROBE_DIAG_MODE == PROBE_DIAG_TELEMETRY
+#include "telemetry.h"
+#else
 static const char *adc_status_name(HAL_StatusTypeDef status)
 {
     if (status == HAL_OK)
@@ -116,13 +119,13 @@ static void print_capture(const ProbeReading *reading)
     for (unsigned int i = 1; i <= PROBE_SAMPLES; ++i)
         printf("%s%u", i == 1 ? "" : ";", (unsigned int)reading->codes[i]);
 }
+#endif
 
 static void diagnostic_frame(uint32_t sequence)
 {
     ProbeReading red, black;
     const uint8_t use_red = PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY;
     const uint8_t use_black = PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY;
-    const char *mode = use_red && use_black ? "DUAL" : (use_red ? "PA5_ONLY" : "PA4_ONLY");
     const uint32_t tick_ms = HAL_GetTick();
     HAL_StatusTypeDef red_status = use_red ? read_probe(ADC_CHANNEL_5, &red) : HAL_OK;
     HAL_StatusTypeDef black_status = use_black ? read_probe(ADC_CHANNEL_4, &black) : HAL_OK;
@@ -139,6 +142,12 @@ static void diagnostic_frame(uint32_t sequence)
     const uint16_t black_mv = have_black ? millivolts(black.raw) : 0;
     const int32_t delta = (int32_t)red_mv - black_mv;
     const int32_t display_mv = use_red && use_black ? delta : (use_red ? red_mv : black_mv);
+#if PROBE_DIAG_MODE == PROBE_DIAG_TELEMETRY
+    static FixtureFilter filter;
+    const FixtureState state = fixture_update(&filter, have_red && have_black, red_mv, black_mv);
+    telemetry_send(sequence, tick_ms, black_mv, red_mv, status, state);
+#else
+    const char *mode = use_red && use_black ? "DUAL" : (use_red ? "PA5_ONLY" : "PA4_ONLY");
     printf("%lu,", (unsigned long)sequence);
     if (have_black)
         printf("%u", (unsigned int)black.raw);
@@ -169,8 +178,9 @@ static void diagnostic_frame(uint32_t sequence)
            use_red ? adc_status_name(red_status) : "SKIPPED");
 #endif
     fflush(stdout);
+#endif
 
-#if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
+#if PROBE_HAS_FIXTURE
     adc_ui_fixture(state);
 #endif
     if (status != HAL_OK)
@@ -201,7 +211,7 @@ int main(void)
     HAL_GPIO_Init(GPIOA, &input);
     adc_ui_init();
     uint32_t sequence = 0;
-#if PROBE_DIAG_MODE
+#if PROBE_DIAG_MODE && PROBE_DIAG_MODE != PROBE_DIAG_TELEMETRY
     printf("seq,pa4_raw,pa5_raw,pa4_mv,pa5_mv,delta_mv,vref_mv,samples,adc_status,connection,source,"
            "tick_ms,mode,pa4_discard,pa4_min,pa4_max,pa4_codes,pa5_discard,pa5_min,pa5_max,pa5_codes,"
            "pa4_status,pa5_status"
