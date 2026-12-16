@@ -74,7 +74,7 @@ int main(void)
     while (!gate_step(&g,HAL_GetTick(),keys())) delay_ms(5);
 
     lcd_clear(BG);
-    line(50,"TOUCH ID / I2C 0x14",FG);
+    line(50,"TOUCH ID / I2C " STOCK5510_ADDRESS_TEXT,FG);
     bus_mode(GPIO_MODE_INPUT);
     for (int i=0; i<8; ++i) {
         delay_ms(1);

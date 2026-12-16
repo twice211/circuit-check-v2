@@ -5,6 +5,13 @@
 #include <stdint.h>
 #include <string.h>
 enum IdResult { ID_OK, ID_NO_ACK, ID_IO_ERR, ID_MISMATCH };
+#if defined(CC_STOCK5510_PROBE_5D)
+enum { ID_ADDR7 = 0x5d };
+#define STOCK5510_ADDRESS_TEXT "0x5D"
+#else
+enum { ID_ADDR7 = 0x14 };
+#define STOCK5510_ADDRESS_TEXT "0x14"
+#endif
 static int raise_scl(void)
 {
     io_scl(1);
@@ -67,11 +74,11 @@ static int read_octet(uint8_t *out, int last)
 static enum IdResult read_id_once(uint8_t id[4])
 {
     if (!begin_bits()) return ID_IO_ERR;
-    enum IdResult r = write_octet(0x28, 1); /* 7-bit 0x14, write pointer only */
+    enum IdResult r = write_octet(ID_ADDR7 << 1, 1); /* write pointer only */
     if (r != ID_OK) return finish_bits(r);
     if (write_octet(0x81, 0) != ID_OK || write_octet(0x40, 0) != ID_OK)
         return finish_bits(ID_IO_ERR);
-    if (!begin_bits() || write_octet(0x29, 0) != ID_OK)
+    if (!begin_bits() || write_octet((ID_ADDR7 << 1) | 1, 0) != ID_OK)
         return finish_bits(ID_IO_ERR);
     for (unsigned i = 0; i < 4; ++i)
         if (!read_octet(id+i, i == 3)) return finish_bits(ID_IO_ERR);
