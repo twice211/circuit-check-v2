@@ -5,11 +5,13 @@ import argparse
 import os
 import subprocess
 import xml.etree.ElementTree as ET
+import ina_options
 
 root = Path(__file__).resolve().parent.parent
 
 modes = {"normal": (0, "Final"), "dual": (1, "Dual"), "pa5": (2, "PA5"),
          "pa4": (3, "PA4"), "fixture": (4, "Fixture")}
+modes["ina226"] = (7, "INA226")
 parser = argparse.ArgumentParser(description="Build CircuitCheck from the Phase 1 Keil target with Arm GCC")
 parser.add_argument("--mode", choices=modes, default="normal",
                     help="diagnostics always emit CSV; fixture is only for the 3.3 V X/A divider")
@@ -17,7 +19,9 @@ parser.add_argument("--samples", type=int, choices=(10, 32))
 parser.add_argument("--vref-mv", type=int, help="measured ADC reference in mV (1800..3600)")
 parser.add_argument("--csv", action="store_true", help="use the original CSV format in normal mode")
 parser.add_argument("--out-dir", type=Path, help="output directory relative to the caller or absolute")
+ina_options.add_options(parser)
 args = parser.parse_args()
+ina_defines = ina_options.validate(parser, args)
 if args.vref_mv is not None and not 1800 <= args.vref_mv <= 3600:
     parser.error("--vref-mv must be in 1800..3600")
 
@@ -32,6 +36,8 @@ target = ET.parse(project).find("./Targets/Target")
 controls = target.find("./TargetOption/TargetArmAds/Cads/VariousControls")
 mode, label = modes[args.mode]
 stem = ("CircuitCheck-Phase2-" if args.mode == "fixture" else "CircuitCheck-Phase1-") + label
+if args.mode == "ina226":
+    stem = ina_options.image_name(args)
 default = root / "Output/GCC"
 build = args.out_dir.resolve() if args.out_dir else (default / args.mode if mode else default)
 build.mkdir(parents=True, exist_ok=True)
@@ -53,6 +59,11 @@ if args.vref_mv is not None:
 if args.csv:
     defines.append("-DPROBE_CSV=1")
 sources = [project_path(f.text) for f in target.findall(".//FilePath") if f.text.lower().endswith(".c")]
+if args.mode == "ina226":
+    defines.extend(ina_defines)
+    sources = [p for p in sources if p.name not in ("main.c", "adc_ui.c")]
+    sources.extend([root / "User/ina226/ina_main.c", root / "User/ina226/ina226.c",
+                    root / "Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_i2c.c"])
 sources.extend([root / "gcc/startup_stm32f407xx.s", root / "gcc/serial_write.c"])
 
 def compile_source(item):
