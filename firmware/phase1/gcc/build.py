@@ -11,6 +11,7 @@ root = Path(__file__).resolve().parent.parent
 modes = {"normal": (0, "Final"), "dual": (1, "Dual"), "pa5": (2, "PA5"),
          "pa4": (3, "PA4"), "fixture": (4, "Fixture")}
 modes["stock5510-id"] = (11, "Stock5510ID")
+modes["gt911-draw"] = (12, "GT911Draw")
 parser = argparse.ArgumentParser(description="Build CircuitCheck from the Phase 1 Keil target with Arm GCC")
 parser.add_argument("--mode", choices=modes, default="normal",
                     help="diagnostics always emit CSV; fixture is only for the 3.3 V X/A divider")
@@ -18,12 +19,16 @@ parser.add_argument("--samples", type=int, choices=(10, 32))
 parser.add_argument("--vref-mv", type=int, help="measured ADC reference in mV (1800..3600)")
 parser.add_argument("--csv", action="store_true", help="use the original CSV format in normal mode")
 parser.add_argument("--out-dir", type=Path, help="output directory relative to the caller or absolute")
-parser.add_argument("--touch-profile", choices=("stock-5510-id-only", "stock-5510-id-only-5d"))
+parser.add_argument("--touch-profile", choices=("stock-5510-id-only", "stock-5510-id-only-5d", "stock-5510-gt911-5d-draw"))
 args = parser.parse_args()
-if bool(args.touch_profile) != (args.mode == "stock5510-id"):
-    parser.error("stock5510-id requires explicit --touch-profile stock-5510-id-only or stock-5510-id-only-5d and vice versa")
-if args.mode == "stock5510-id" and (args.csv or args.samples is not None or args.vref_mv is not None):
-    parser.error("stock5510-id has no ADC or CSV mode")
+profiles = {
+    "stock5510-id": ("stock-5510-id-only", "stock-5510-id-only-5d"),
+    "gt911-draw": ("stock-5510-gt911-5d-draw",),
+}
+if args.touch_profile not in profiles.get(args.mode, (None,)):
+    parser.error(f"use the matching --touch-profile for stock5510-id / gt911-draw")
+if args.mode in profiles and (args.csv or args.samples is not None or args.vref_mv is not None):
+    parser.error(f"{args.mode} has no ADC or CSV mode")
 if args.vref_mv is not None and not 1800 <= args.vref_mv <= 3600:
     parser.error("--vref-mv must be in 1800..3600")
 
@@ -68,6 +73,12 @@ if args.mode == "stock5510-id":
     for unused in ("User/main.c", "User/adc_ui.c", "Drivers/BSP/ADC/adc.c"):
         sources.remove(root / unused)
     sources.append(root / "User/stock5510_id_main.c")
+if args.mode == "gt911-draw":
+    stem = "CircuitCheck-Stock5510-GT911-5D-DRAW"
+    defines.append("-DCC_STOCK5510_GT911_DRAW=1")
+    for unused in ("User/main.c", "User/adc_ui.c", "Drivers/BSP/ADC/adc.c"):
+        sources.remove(root / unused)
+    sources.append(root / "User/stock5510_gt911_main.c")
 sources.extend([root / "gcc/startup_stm32f407xx.s", root / "gcc/serial_write.c"])
 
 def compile_source(item):
