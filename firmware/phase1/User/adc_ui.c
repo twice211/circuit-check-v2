@@ -3,6 +3,9 @@
 #include "BSP/LCD/lcd.h"
 #include <stdio.h>
 #include <string.h>
+#if PROBE_IS_LOCAL_TOUCH
+#include "local_touch_layout.h"
+#endif
 
 #define RGB565(r, g, b) (((r & 0xf8U) << 8) | ((g & 0xfcU) << 3) | ((b) >> 3))
 #define PAGE     RGB565(236, 240, 246)
@@ -123,6 +126,30 @@ static void draw_label(uint16_t x, uint16_t y, const Glyph *glyph,
         draw_glyph(x, y, glyph, height, fg, bg);
 }
 
+#if PROBE_IS_LOCAL_TOUCH
+/* fixed geometry for the confirmed 5510 screen; other panels use key hint */
+void adc_ui_local_hint(void)
+{
+    const uint16_t w=lcddev.width, h=lcddev.height;
+    if (w<320U || h<240U) return;
+    if (local_touch_enabled()) {
+        lcd_fill(TP_MENU_LEFT, TP_MENU_TOP, TP_MENU_RIGHT, TP_MENU_BOTTOM, BADGE_BLUE);
+        g_back_color=BADGE_BLUE;
+        lcd_show_string(TP_MENU_LEFT+30U, TP_MENU_TOP+12U, 120U, 24U, 24U,
+                        "TOUCH MENU", CARD);
+    } else {
+        if (w==TP_WIDTH && h==TP_HEIGHT)
+            lcd_fill(TP_MENU_LEFT, TP_MENU_TOP, TP_MENU_RIGHT, TP_MENU_BOTTOM, CARD);
+        const uint8_t size=w>=600U ? 24U : 16U;
+        const uint16_t width=(sizeof("S2 / K0 MENU")-1U)*size/2U;
+        g_back_color=CARD;
+        lcd_show_string(w-w/23U-w/34U-width, h/6U+8U+w/34U, width, size, size,
+                        "S2 / K0 MENU", BADGE_BLUE);
+    }
+    g_back_color=CARD;
+}
+#endif
+
 void adc_ui_init(void)
 {
     const uint16_t w = lcddev.width, h = lcddev.height;
@@ -175,7 +202,9 @@ void adc_ui_init(void)
                     PROBE_DIAG_MODE == PROBE_DIAG_PA5_ONLY ? "PA5 ONLY" : "PA4 ONLY", INK);
 #else
     draw_glyph(margin + pad, top + pad, &voltage_label, label_height + 4, SECOND, CARD);
-#if PROBE_IS_LOCAL
+#if PROBE_IS_LOCAL_TOUCH
+    adc_ui_local_hint();
+#elif PROBE_IS_LOCAL
     const uint8_t hint_size = w >= 600U ? 24U : 16U;
     const uint16_t hint_width = (sizeof("S2 / K0 MENU") - 1U) * hint_size / 2U;
     g_back_color = CARD;

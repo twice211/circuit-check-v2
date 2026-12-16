@@ -10,11 +10,18 @@ enum { GPIO_PIN_2 = 4, GPIO_PIN_3 = 8, GPIO_MODE_INPUT = 0, GPIO_PULLUP = 1 };
 static unsigned gpio_enabled, gpio_a, gpio_e;
 #define __HAL_RCC_GPIOE_CLK_ENABLE() (++gpio_enabled)
 #define HAL_GPIO_Init(port, cfg) gpio_init((uintptr_t)(port), cfg)
+#if PROBE_IS_LOCAL_TOUCH
+#include "local_touch_board_hw.h"
+#endif
 static void gpio_init(uintptr_t port, GPIO_InitTypeDef *g)
 {
     if (port == GPIOA) {
         assert(g->Pin == GPIO_PIN_4 && g->Mode == GPIO_MODE_ANALOG && !g->Pull);
         ++gpio_a;
+#if PROBE_IS_LOCAL_TOUCH
+    } else if (port!=(uintptr_t)GPIOE) {
+        touch_gpio_init(port,g);
+#endif
     } else {
         assert(port == (uintptr_t)GPIOE && gpio_enabled == 1 && g->Pin == 0x1CU);
         assert(g->Mode == GPIO_MODE_INPUT && g->Pull == GPIO_PULLUP);

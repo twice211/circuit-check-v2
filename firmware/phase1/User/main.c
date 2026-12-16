@@ -219,6 +219,9 @@ int main(void)
     input.Mode = GPIO_MODE_ANALOG;
     input.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOA, &input);
+#if PROBE_IS_LOCAL_TOUCH
+    local_touch_init();
+#endif
     adc_ui_init();
 #if PROBE_IS_LOCAL
     local_keys_init();
