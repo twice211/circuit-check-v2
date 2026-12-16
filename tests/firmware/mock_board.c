@@ -51,6 +51,23 @@ static uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *adc)
     if (frame == 7) return ch == 5 ? 4095 : 0;
     if (frame == 8) return 0;
     if (frame == 9 && ch == 5) return conversion == 3 ? 4000 : 10;
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    /* Synthetic (S, X) input pairs for the passive resistance fixture. */
+    if (frame >= 10)
+    {
+        if (frame <= 12) return ch == 4 ? 1638 : 819;  /* 10k */
+        if (frame <= 16) return 2048;                 /* open, timeout at 13 */
+        if (frame <= 19) return ch == 4 ? 1365 : 0;    /* short */
+        if (frame <= 23) return ch == 4 ? 2020 : 1964; /* over, ADC error at 20 */
+        if (frame <= 26) return ch == 4 ? 1379 : 40;   /* grey */
+        if (frame == 27) return ch == 4 ? 1638 : (conversion == 2 ? 849 : 819);
+        if (frame == 28) return ch == 4 ? 2048 : 2060;
+        if (frame <= 31) return ch == 4 ? 1528 : 488;
+        if (frame <= 34) return ch == 4 ? 1638 : 819;
+        if (frame <= 37) return ch == 4 ? 1408 : 128;
+        return ch == 4 ? 819 : 1638; /* reversed wires */
+    }
+#else
     /* Only fixture mode continues past frame 9. Normal -> red low -> normal,
        with a red timeout (13), black error (20) and missing reference (24). */
     if (frame >= 10)
@@ -58,6 +75,7 @@ static uint32_t HAL_ADC_GetValue(ADC_HandleTypeDef *adc)
         if (ch == 4) return frame == 24 ? 0 : 1350;
         return frame >= 17 && frame <= 24 ? 10 : 2700;
     }
+#endif
     return (ch == 5 ? 0 : 1300) + conversion - 1;
 }
 static HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *adc)
@@ -108,6 +126,11 @@ static void lcd_show_string(unsigned x, unsigned y, unsigned w, unsigned h,
         return;
     }
 #endif
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    assert((size == 16 || size == 32) && h >= size && strlen(s)*size/2 <= w);
+    fprintf(stderr, "OHM %u %u %s\n", frame, y, s);
+    return;
+#endif
     assert(size == 16 && strlen(s)*8 <= w);
     if (!strcmp(s, "OFF")) ++off_label;
     if (!strcmp(s, RED_ACTIVE ? "PA5 ONLY" : "PA4 ONLY")) ++single_label;
@@ -117,6 +140,11 @@ static void lcd_show_string(unsigned x, unsigned y, unsigned w, unsigned h,
 static void delay_ms(unsigned ms)
 {
     assert(ms == 100 && starts == stops && configured == RED_ACTIVE + BLACK_ACTIVE);
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    assert(configured == 2);
+    starts = stops = configured = 0;
+    if (++frame > 38U) exit(0);
+#else
     assert(panel.ready && off_label == !(RED_ACTIVE && BLACK_ACTIVE) && off_label == single_label);
     if (frame == 1 || (frame >= 7 && frame != 13 && frame != 20))
     {
@@ -133,6 +161,7 @@ static void delay_ms(unsigned ms)
     }
     starts = stops = configured = 0;
     if (++frame > (PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE ? 27U : 9U)) exit(0);
+#endif
 }
 
 #define main firmware_main

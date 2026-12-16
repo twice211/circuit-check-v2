@@ -27,6 +27,9 @@
 #include "adc_ui.h"
 #include "probe_config.h"
 #include <stdio.h>
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+#include "resistance_ui.h"
+#endif
 
 
 extern ADC_HandleTypeDef g_adc_handle;
@@ -117,12 +120,29 @@ static void print_capture(const ProbeReading *reading)
         printf("%s%u", i == 1 ? "" : ";", (unsigned int)reading->codes[i]);
 }
 
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+static uint16_t retained_span(const ProbeReading *reading)
+{
+    uint16_t low = reading->codes[1], high = low;
+    for (unsigned int i = 2; i <= PROBE_SAMPLES; ++i)
+    {
+        if (reading->codes[i] < low) low = reading->codes[i];
+        if (reading->codes[i] > high) high = reading->codes[i];
+    }
+    return (uint16_t)(high - low);
+}
+#endif
+
 static void diagnostic_frame(uint32_t sequence)
 {
     ProbeReading red, black;
     const uint8_t use_red = PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY;
     const uint8_t use_black = PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY;
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    const char *mode = "RESISTANCE";
+#else
     const char *mode = use_red && use_black ? "DUAL" : (use_red ? "PA5_ONLY" : "PA4_ONLY");
+#endif
     const uint32_t tick_ms = HAL_GetTick();
     HAL_StatusTypeDef red_status = use_red ? read_probe(ADC_CHANNEL_5, &red) : HAL_OK;
     HAL_StatusTypeDef black_status = use_black ? read_probe(ADC_CHANNEL_4, &black) : HAL_OK;
@@ -138,7 +158,15 @@ static void diagnostic_frame(uint32_t sequence)
     const uint16_t red_mv = have_red ? millivolts(red.raw) : 0;
     const uint16_t black_mv = have_black ? millivolts(black.raw) : 0;
     const int32_t delta = (int32_t)red_mv - black_mv;
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    static OhmFilter filter;
+    const OhmResult result = ohm_update(&filter, have_black && have_red,
+                                        have_black ? black.raw : 0, have_red ? red.raw : 0,
+                                        have_black ? retained_span(&black) : 0,
+                                        have_red ? retained_span(&red) : 0);
+#else
     const int32_t display_mv = use_red && use_black ? delta : (use_red ? red_mv : black_mv);
+#endif
     printf("%lu,", (unsigned long)sequence);
     if (have_black)
         printf("%u", (unsigned int)black.raw);
@@ -164,6 +192,12 @@ static void diagnostic_frame(uint32_t sequence)
     const FixtureState state = fixture_update(&filter, have_red && have_black, red_mv, black_mv);
     printf(",%s,%s,%s\r\n", adc_status_name(black_status), adc_status_name(red_status),
            fixture_name(state));
+#elif PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    printf(",%s,%s,%u,", adc_status_name(black_status), adc_status_name(red_status),
+           (unsigned int)PROBE_RREF_OHM);
+    if (result.state == OHM_IN_RANGE)
+        printf("%lu", (unsigned long)result.ohm);
+    printf(",%s\r\n", ohm_name(result.state));
 #else
     printf(",%s,%s\r\n", use_black ? adc_status_name(black_status) : "SKIPPED",
            use_red ? adc_status_name(red_status) : "SKIPPED");
@@ -173,10 +207,14 @@ static void diagnostic_frame(uint32_t sequence)
 #if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
     adc_ui_fixture(state);
 #endif
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    ohm_ui_show(result, status == HAL_OK, black_mv, red_mv);
+#else
     if (status != HAL_OK)
         adc_ui_invalid(status == HAL_TIMEOUT);
     else
         adc_ui_show(red_mv, black_mv, display_mv);
+#endif
 }
 #endif
 
@@ -199,7 +237,11 @@ int main(void)
     input.Mode = GPIO_MODE_ANALOG;
     input.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOA, &input);
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+    ohm_ui_init();
+#else
     adc_ui_init();
+#endif
     uint32_t sequence = 0;
 #if PROBE_DIAG_MODE
     printf("seq,pa4_raw,pa5_raw,pa4_mv,pa5_mv,delta_mv,vref_mv,samples,adc_status,connection,source,"
@@ -207,6 +249,8 @@ int main(void)
            "pa4_status,pa5_status"
 #if PROBE_DIAG_MODE == PROBE_DIAG_FIXTURE
            ",fixture_state"
+#elif PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+           ",rref_ohm,rx_ohm,ohm_state"
 #endif
            "\r\n");
     fflush(stdout);
