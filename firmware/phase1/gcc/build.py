@@ -10,6 +10,7 @@ root = Path(__file__).resolve().parent.parent
 
 modes = {"normal": (0, "Final"), "dual": (1, "Dual"), "pa5": (2, "PA5"),
          "pa4": (3, "PA4"), "fixture": (4, "Fixture")}
+modes["touchdiag"] = (10, "TouchDiag")
 parser = argparse.ArgumentParser(description="Build CircuitCheck from the Phase 1 Keil target with Arm GCC")
 parser.add_argument("--mode", choices=modes, default="normal",
                     help="diagnostics always emit CSV; fixture is only for the 3.3 V X/A divider")
@@ -17,7 +18,12 @@ parser.add_argument("--samples", type=int, choices=(10, 32))
 parser.add_argument("--vref-mv", type=int, help="measured ADC reference in mV (1800..3600)")
 parser.add_argument("--csv", action="store_true", help="use the original CSV format in normal mode")
 parser.add_argument("--out-dir", type=Path, help="output directory relative to the caller or absolute")
+parser.add_argument("--touch-profile", choices=("explorer34-md0430v17-ct",))
 args = parser.parse_args()
+if bool(args.touch_profile) != (args.mode == "touchdiag"):
+    parser.error("touchdiag requires explicit --touch-profile explorer34-md0430v17-ct and vice versa")
+if args.mode == "touchdiag" and (args.csv or args.samples is not None or args.vref_mv is not None):
+    parser.error("touchdiag has no ADC or CSV mode")
 if args.vref_mv is not None and not 1800 <= args.vref_mv <= 3600:
     parser.error("--vref-mv must be in 1800..3600")
 
@@ -53,6 +59,12 @@ if args.vref_mv is not None:
 if args.csv:
     defines.append("-DPROBE_CSV=1")
 sources = [project_path(f.text) for f in target.findall(".//FilePath") if f.text.lower().endswith(".c")]
+if args.mode == "touchdiag":
+    stem = "CircuitCheck-TouchDiag-E34-MD0430-CT-LOCKED"
+    defines.append("-DCC_EXPLORER34_MD0430_CT=1")
+    for unused in ("User/main.c", "User/adc_ui.c", "Drivers/BSP/ADC/adc.c"):
+        sources.remove(root / unused)
+    sources.append(root / "User/touchdiag_main.c")
 sources.extend([root / "gcc/startup_stm32f407xx.s", root / "gcc/serial_write.c"])
 
 def compile_source(item):
