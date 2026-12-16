@@ -9,7 +9,11 @@
 #include "probe_config.h"
 typedef enum { HAL_OK, HAL_ERROR, HAL_TIMEOUT, HAL_BUSY } HAL_StatusTypeDef;
 typedef struct { uint32_t Channel, Rank, SamplingTime; } ADC_ChannelConfTypeDef;
-typedef struct { uint32_t Pin, Mode, Pull; } GPIO_InitTypeDef;
+typedef struct { uint32_t Pin, Mode, Pull
+#if PROBE_IS_LOCAL_TOUCH
+    , Speed
+#endif
+; } GPIO_InitTypeDef;
 typedef int ADC_HandleTypeDef;
 ADC_HandleTypeDef g_adc_handle;
 enum { ADC_CHANNEL_4 = 4, ADC_CHANNEL_5 = 5, ADC_SAMPLETIME_480CYCLES = 480,
@@ -186,12 +190,22 @@ static void delay_ms(unsigned ms)
 #define main firmware_main
 #include "main.c"
 #undef main
-#if PROBE_IS_LOCAL
+#if PROBE_IS_LOCAL_TOUCH
+#include "local_touch_checks.h"
+#elif PROBE_IS_LOCAL
 #include "local_checks.h"
 #endif
 int main(int argc, char **argv)
 {
+#if PROBE_IS_LOCAL_TOUCH
+    assert(argc==4);
+    hw_scenario=(unsigned)atoi(argv[3]);
+    assert(hw_scenario<=6);
+    lcddev.id=hw_scenario==1 ? 0x9806U : TP_LCD_ID;
+    synthetic_pins();
+#else
     assert(argc == 3);
+#endif
     lcddev.width = (uint16_t)atoi(argv[1]);
     lcddev.height = (uint16_t)atoi(argv[2]);
     fprintf(stderr, "SYNTHETIC HAL TEST ONLY: not a hardware record.\n");
