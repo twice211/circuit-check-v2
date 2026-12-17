@@ -163,6 +163,9 @@ static void local_wait_frame(void)
     do {
         __WFI();
         local_service_key();
+#ifdef CC_TUYA_CELL
+        cell_board_poll();
+#endif
 #if PROBE_IS_LOCAL_TOUCH
         local_service_touch();
 #endif

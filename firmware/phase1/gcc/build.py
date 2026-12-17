@@ -12,7 +12,8 @@ modes = {"normal": (0, "Final"), "dual": (1, "Dual"), "pa5": (2, "PA5"),
          "pa4": (3, "PA4"), "fixture": (4, "Fixture"),
          "telemetry": (6, "Telemetry-Serial"),
          "keymenu": (8, "KeyMenu"), "local": (9, "Local"),
-         "local-touch": (13, "Local-GT911-5D")}
+         "local-touch": (13, "Local-GT911-5D"),
+         "competition": (13,"Competition-Tuya-EC200U")}
 parser = argparse.ArgumentParser(description="Build CircuitCheck from the Phase 1 Keil target with Arm GCC")
 parser.add_argument("--mode", choices=modes, default="normal",
                     help="fixture (CSV), telemetry and local (NDJSON) target the 3.3 V X/A divider")
@@ -23,10 +24,10 @@ parser.add_argument("--out-dir", type=Path, help="output directory relative to t
 parser.add_argument("--touch-profile", choices=("stock-5510-gt911-5d-local",),
                     help="required only for the stock 5510 GT911 local touch target")
 args = parser.parse_args()
-local_touch = args.mode == "local-touch"
+local_touch = args.mode in ("local-touch","competition")
 if local_touch != bool(args.touch_profile):
     parser.error("local-touch requires --touch-profile stock-5510-gt911-5d-local; omit for other modes")
-if args.mode in ("telemetry", "local", "local-touch") and args.csv:
+if args.mode in ("telemetry", "local", "local-touch","competition") and args.csv:
     parser.error(f"{args.mode} uses NDJSON; omit --csv")
 if args.mode == "keymenu" and (args.csv or args.samples is not None or args.vref_mv is not None):
     parser.error("keymenu never samples ADC; do not supply --csv, --samples or --vref-mv")
@@ -44,7 +45,7 @@ target = ET.parse(project).find("./Targets/Target")
 controls = target.find("./TargetOption/TargetArmAds/Cads/VariousControls")
 mode, label = modes[args.mode]
 stem = ("CircuitCheck-Phase2-" if args.mode == "fixture" else "CircuitCheck-Phase1-") + label
-if args.mode in ("telemetry", "local", "local-touch"):
+if args.mode in ("telemetry", "local", "local-touch","competition"):
     stem = "CircuitCheck-Sprint-" + label
 default = root / "Output/GCC"
 build = args.out_dir.resolve() if args.out_dir else (default / args.mode if mode else default)
@@ -62,6 +63,8 @@ defines = ["-D" + d for d in controls.findtext("Define").split(",") if d]
 defines.append(f"-DPROBE_DIAG_MODE={mode}")
 if local_touch:
     defines.append("-DCC_LOCAL_STOCK5510_GT911_5D=1")
+if args.mode=="competition":
+    defines.append("-DCC_TUYA_CELL=1")
 if args.samples is not None:
     defines.append(f"-DPROBE_SAMPLES={args.samples}U")
 if args.vref_mv is not None:
@@ -105,10 +108,10 @@ run([gcc.with_name("arm-none-eabi-objcopy" + suffix), "-O", "ihex", elf, candida
 if local_touch:
     from check_flash_hex import verify_local_touch_hex
     try:
-        span = verify_local_touch_hex(candidate)
+        span = verify_local_touch_hex(candidate, 0x08020000 if args.mode=="competition" else 0x08010000)
         candidate.replace(hex_path)
     except (OSError, ValueError) as error:
         raise SystemExit(f"Touch image not accepted: {error}") from error
     finally:
         candidate.unlink(missing_ok=True)
-    print(f"Validated Flash sectors 0–3: span={span} bytes; last byte=0x{0x08000000+span-1:08X}")
+    print(f"Validated Flash sectors 0–{4 if span>65536 else 3}: span={span} bytes; last byte=0x{0x08000000+span-1:08X}")
