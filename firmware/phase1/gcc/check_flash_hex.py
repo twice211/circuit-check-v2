@@ -3,11 +3,12 @@ from pathlib import Path
 import struct
 
 
-def verify_local_touch_hex(path):
+def verify_local_touch_hex(path, limit=0x08010000):
     base = 0
     data = {}
     seen_end = False
-    first, limit = 0x08000000, 0x08010000
+    first = 0x08000000
+    if limit not in (0x08010000,0x08020000): raise ValueError("unapproved Flash bound")
     for line in Path(path).read_text(encoding="ascii").splitlines():
         if seen_end or not line.startswith(":"):
             raise ValueError("data after EOF or malformed HEX record")
@@ -19,7 +20,7 @@ def verify_local_touch_hex(path):
         if kind == 0 and n and offset + n <= 65536:
             start = base + offset
             if start < first or start+n > limit:
-                raise ValueError("Touch image exceeds target Flash sectors 0–3")
+                raise ValueError("Image exceeds this target's checked Flash sectors")
             for i, b in enumerate(payload, start):
                 if i in data:
                     raise ValueError("overlapping HEX data records")

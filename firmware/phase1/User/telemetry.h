@@ -13,7 +13,11 @@
 #else
 #define TELEMETRY_VERSION "2.0-s1"
 #endif
+#ifdef CC_TUYA_CELL
+#define TELEMETRY_CAPACITY 420U
+#else
 #define TELEMETRY_CAPACITY 288U
+#endif
 
 /* Optional debugger diagnostic. Sequence gaps are also visible to a receiver. */
 static volatile uint32_t telemetry_dropped;
@@ -50,6 +54,17 @@ static void telemetry_send(uint32_t seq, uint32_t tick_ms,
                      fields, valid ? "true" : "false",
                      valid ? "OK" : (status == HAL_TIMEOUT ? "TIMEOUT" : "ERROR"),
                      valid ? fixture_name(state) : "ADC_ERROR");
+#ifdef CC_TUYA_CELL
+    /* Only public diagnostics; never echo the config frame, modem or credentials. */
+    if(n>=3 && (size_t)n<sizeof(line)) {
+        n-=3; /* replace the closing brace and CR/LF */
+        int k=snprintf(line+n,sizeof(line)-(size_t)n,
+          ",\"cell_state\":%u,\"cell_failed_at\":%u,\"cell_tls_step\":%u,\"broker_seq\":%lu,\"broker_mv\":%u,\"broker_epoch\":%lu}\r\n",
+          cell.stage,cell.failed_at,cell.cfg,(unsigned long)cell.ackseq,cell.ackmv,(unsigned long)cell.ackepoch);
+        if(k<0 || (size_t)k>=sizeof(line)-(size_t)n) goto dropped;
+        n+=k;
+    }
+#endif
     if (n > 0 && (size_t)n < sizeof(line) &&
         HAL_UART_Transmit_IT(&g_uart1_handle, (uint8_t *)line, (uint16_t)n) == HAL_OK)
         return;

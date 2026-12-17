@@ -54,3 +54,6 @@ python3 tools/analyze_phase1.py dual-fixed.csv --require-600s
 - [项目状态](docs/PROJECT_STATUS.md) · [修改记录](docs/CHANGELOG.md) · [开发路线](docs/ROADMAP.md)
 
 只有用户执行硬件操作和确认验收。请勿将旧版 `hex/`、本轮 GCC 产物、Keil 构建和实板结果混为一谈。
+
+### 竞赛收尾候选（不代替稳定版本）
+[触摸测压＋EC200U 真实 ADC 上报候选：接线、扇区、构建、验收](docs/COMPETITION_DELIVERY.md)。仅完成云端软件测试；涂鸦实际收数须对照实板证明。

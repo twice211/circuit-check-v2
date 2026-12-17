@@ -31,6 +31,9 @@
 #error Build keymenu_main.c instead of the ADC application for keymenu
 #endif
 #if PROBE_IS_LOCAL
+#ifdef CC_TUYA_CELL
+#include "cell_board.h"
+#endif
 #include "local_panel.h"
 #endif
 
@@ -151,6 +154,9 @@ static void diagnostic_frame(uint32_t sequence)
 #if PROBE_HAS_TELEMETRY
     static FixtureFilter filter;
     const FixtureState state = fixture_update(&filter, have_red && have_black, red_mv, black_mv);
+#ifdef CC_TUYA_CELL
+    cell_sample(sequence,tick_ms,red_mv,status==HAL_OK);
+#endif
     telemetry_send(sequence, tick_ms, black_mv, red_mv, status, state);
 #if PROBE_IS_LOCAL
     if (local_menu_open)  /* Only hide the voltage screen; keep the acquisition live. */
@@ -225,6 +231,9 @@ int main(void)
     adc_ui_init();
 #if PROBE_IS_LOCAL
     local_keys_init();
+#ifdef CC_TUYA_CELL
+    cell_board_init();
+#endif
 #endif
     uint32_t sequence = 0;
 #if PROBE_DIAG_MODE && !PROBE_HAS_TELEMETRY
