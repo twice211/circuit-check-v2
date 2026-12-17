@@ -20,7 +20,10 @@ parser.add_argument("--samples", type=int, choices=(10, 32))
 parser.add_argument("--vref-mv", type=int, help="measured ADC reference in mV (1800..3600)")
 parser.add_argument("--csv", action="store_true", help="use the original CSV format in normal mode")
 parser.add_argument("--out-dir", type=Path, help="output directory relative to the caller or absolute")
+parser.add_argument("--simple-ohm", action="store_true", help="resistance only: divider ratio with rolling median")
 args = parser.parse_args()
+if args.simple_ohm and args.mode != "resistance":
+    parser.error("--simple-ohm requires resistance mode")
 if args.vref_mv is not None and not 1800 <= args.vref_mv <= 3600:
     parser.error("--vref-mv must be in 1800..3600")
 
@@ -41,7 +44,7 @@ controls = target.find("./TargetOption/TargetArmAds/Cads/VariousControls")
 mode, label = modes[args.mode]
 stem = ("CircuitCheck-Phase2-" if args.mode == "fixture" else "CircuitCheck-Phase1-") + label
 if args.mode == "resistance":
-    stem = "CircuitCheck-P0-" + label
+    stem = "CircuitCheck-P0-Ohm-Simple" if args.simple_ohm else "CircuitCheck-P0-" + label
 default = root / "Output/GCC"
 build = args.out_dir.resolve() if args.out_dir else (default / args.mode if mode else default)
 build.mkdir(parents=True, exist_ok=True)
@@ -62,6 +65,8 @@ if args.vref_mv is not None:
     defines.append(f"-DPROBE_VREF_MV={args.vref_mv}U")
 if args.rref_ohm is not None:
     defines.append(f"-DPROBE_RREF_OHM={args.rref_ohm}U")
+if args.simple_ohm:
+    defines.append("-DPROBE_OHM_SIMPLE=1")
 if args.csv:
     defines.append("-DPROBE_CSV=1")
 sources = [project_path(f.text) for f in target.findall(".//FilePath") if f.text.lower().endswith(".c")]

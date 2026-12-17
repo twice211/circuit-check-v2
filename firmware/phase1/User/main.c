@@ -120,7 +120,7 @@ static void print_capture(const ProbeReading *reading)
         printf("%s%u", i == 1 ? "" : ";", (unsigned int)reading->codes[i]);
 }
 
-#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE && !defined(PROBE_OHM_SIMPLE)
 static uint16_t retained_span(const ProbeReading *reading)
 {
     uint16_t low = reading->codes[1], high = low;
@@ -139,7 +139,11 @@ static void diagnostic_frame(uint32_t sequence)
     const uint8_t use_red = PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY;
     const uint8_t use_black = PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY;
 #if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+#ifdef PROBE_OHM_SIMPLE
+    const char *mode = "RESISTANCE_SIMPLE";
+#else
     const char *mode = "RESISTANCE";
+#endif
 #else
     const char *mode = use_red && use_black ? "DUAL" : (use_red ? "PA5_ONLY" : "PA4_ONLY");
 #endif
@@ -159,11 +163,17 @@ static void diagnostic_frame(uint32_t sequence)
     const uint16_t black_mv = have_black ? millivolts(black.raw) : 0;
     const int32_t delta = (int32_t)red_mv - black_mv;
 #if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+#ifdef PROBE_OHM_SIMPLE
+    static OhmSimple filter;
+    const OhmResult result = ohm_simple_update(&filter, have_black && have_red,
+                                                black.codes + 1, red.codes + 1, PROBE_SAMPLES);
+#else
     static OhmFilter filter;
     const OhmResult result = ohm_update(&filter, have_black && have_red,
                                         have_black ? black.raw : 0, have_red ? red.raw : 0,
                                         have_black ? retained_span(&black) : 0,
                                         have_red ? retained_span(&red) : 0);
+#endif
 #else
     const int32_t display_mv = use_red && use_black ? delta : (use_red ? red_mv : black_mv);
 #endif
@@ -195,7 +205,7 @@ static void diagnostic_frame(uint32_t sequence)
 #elif PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
     printf(",%s,%s,%u,", adc_status_name(black_status), adc_status_name(red_status),
            (unsigned int)PROBE_RREF_OHM);
-    if (result.state == OHM_IN_RANGE)
+    if (ohm_has_value(result))
         printf("%lu", (unsigned long)result.ohm);
     printf(",%s\r\n", ohm_name(result.state));
 #else

@@ -18,3 +18,12 @@
 - 独立 `fixture` 构建增加三态判断：正常、疑似红路开路、需复测。连续三帧确认，任一通道无效或读数脱离范围就清除旧状态。原阶段 1 测量和诊断路径不变。
 - 已有实板数据只用于离线回放：三份记录各有两帧为初始确认等待，之后分别得到 152 帧正常、61 和 498 帧疑似开路。适用条件及测试边界见 [样例说明](PHASE2_FIXTURE.md)。
 - 既有普通、双路、仅 PA5 和仅 PA4 四种 HEX，使用同一工具链重新构建后均与阶段 1 发布件逐字节一致。新样例尚未上板；其余四类故障未做。
+
+### P0: separate simple divider image (software-tested only)
+
+- Optional `--mode resistance --simple-ohm`; preserves the original image,
+  wiring rules, STM32F407 ADC/LCD and whole main branch.
+- Passive divider ratio, per-channel sample median and three-observation
+  rolling median; rough/noisy readings are distinguished from invalid ones.
+  ARM GCC compilation, HEX checks and synthetic regressions are not real
+  hardware acceptance.
