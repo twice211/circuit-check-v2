@@ -15,7 +15,11 @@ static void ohm_ui_init(void)
     lcd_clear(0xffff);
     g_back_color = 0xffff;
     char title[36];
+#ifdef PROBE_OHM_R1
+    snprintf(title, sizeof(title), "OHM R1 / REF %u / UNCAL", (unsigned)PROBE_RREF_OHM);
+#else
     snprintf(title, sizeof(title), "OHM / REF %u / UNCAL", (unsigned)PROBE_RREF_OHM);
+#endif
     lcd_show_string(16, 12, lcddev.width - 32, 16, 16, title, 0x0256);
     lcd_show_string(16, lcddev.height - 32, lcddev.width - 32, 16, 16,
                     "ISOLATED RESISTOR ONLY / NO POWER", 0x9800);

@@ -17,6 +17,24 @@ HEADER = adc.DIAG + ["rref_ohm", "rx_ohm", "ohm_state"]
 CASES = {"wire": "CONT?", "open": "OPEN?", "over": "OVER", "grey": "GREY"}
 
 
+def burst(codes, r1):
+    data = sorted(codes)
+    if r1 and 16 < data[-1]-data[0] <= 64:
+        low, high = data[-1]-data[1] <= 16, data[-2]-data[0] <= 16
+        if low != high:
+            data = data[1:] if low else data[:-1]
+    return sum(data)//len(data), data[-1]-data[0]
+
+
+def classify(s, x, ref):
+    if not (1250 <= s <= 2200 and x <= s+8 and 3890 <= 3*s-x <= 4300):
+        return "INVALID"
+    d, n = s-x, ref*x
+    if d <= 8:
+        return "OPEN?"
+    return "CONT?" if n <= 150*d else "GREY" if n < 500*d else "OVER" if n > 100000*d else "NO_CONT?"
+
+
 def inspect(lines, case=None, known=None):
     """Reject partial, damaged or mixed-mode files instead of reporting a clean subset."""
     adc.check(known is None or (case is None and math.isfinite(known) and 500 <= known <= 100000),
@@ -39,15 +57,15 @@ def inspect(lines, case=None, known=None):
                 continue
             adc.check(len(fields) == len(HEADER), "field count")
             row = dict(zip(HEADER, fields))
-            adc.check(row["mode"] == "RESISTANCE", "wrong mode or repeated header")
+            adc.check(row["mode"] in ("RESISTANCE", "RESISTANCE_R1"), "wrong mode or repeated header")
             ref = adc.number(row["rref_ohm"], "rref_ohm", 10100)
             # Reuse DUAL channel validation on a copy, after checking the mode above.
             (_, vref, samples), f = adc.decode(dict(row, mode="DUAL"))
             adc.check(ref >= 9900 and 3150 <= vref <= 3450, "fixture config")
             if config is None:
-                config = (ref, vref, samples)
+                config = (ref, vref, samples, row["mode"])
                 adc.check(f["seq"] == 1, "start capture at boot")
-            adc.check(config == (ref, vref, samples), "mixed configs")
+            adc.check(config == (ref, vref, samples, row["mode"]), "mixed configs")
             if previous:
                 adc.check((f["seq"] - previous["seq"]) & adc.MASK == 1, "sequence discontinuity")
                 adc.check(0 < ((f["tick_ms"] - previous["tick_ms"]) & adc.MASK)
@@ -59,16 +77,16 @@ def inspect(lines, case=None, known=None):
                 s, x = f["pa4"]["raw"], f["pa5"]["raw"]
                 s_codes.append(s)
                 x_codes.append(x)
-                if 1250 <= s <= 2200 and x <= s + 8 and 3890 <= 3*s-x <= 4300:
-                    codes = [f[pin]["codes"] for pin in ("pa4", "pa5")]
-                    d, n = s-x, ref*x
-                    if any(max(samples_) - min(samples_) > 16 for samples_ in codes):
-                        candidate = "UNSTABLE"
-                    elif d <= 8:
-                        candidate = "OPEN?"
-                    else:
-                        candidate = ("CONT?" if n <= 150*d else "GREY" if n < 500*d else
-                                     "OVER" if n > 100000*d else "NO_CONT?")
+                raw_state = classify(s, x, ref)
+                r1 = row["mode"] == "RESISTANCE_R1"
+                s, ss = burst(f["pa4"]["codes"], r1)
+                x, xs = burst(f["pa5"]["codes"], r1)
+                candidate = classify(s, x, ref)
+                if raw_state == "INVALID" or candidate == "INVALID":
+                    candidate = "INVALID"
+                elif candidate != raw_state or max(ss, xs) > 16:
+                    candidate = "UNSTABLE"
+                d, n = s-x, ref*x
             if candidate in ("INVALID", "UNSTABLE"):
                 anchor, count = None, 0
                 label = candidate

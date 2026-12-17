@@ -14,6 +14,29 @@ USER = test_entry.USER
 
 
 class ResistanceTests(unittest.TestCase):
+    def test_r1_bursts_and_full_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tmp = Path(directory)
+            for header in test_entry.HEADERS:
+                (tmp/header).parent.mkdir(parents=True, exist_ok=True)
+                (tmp/header).touch()
+            flags = ["cc", "-std=c99", "-Wall", "-Wextra", "-Werror", "-O2", "-I", USER]
+            exe = tmp / "test"
+            subprocess.run([*flags, HERE/"resistance_r1_host.c", "-o", exe], check=True)
+            subprocess.run([exe], check=True, capture_output=True)
+            for n in (10, 32):
+                subprocess.run([*flags, "-I", tmp, "-DPROBE_DIAG_MODE=5", "-DPROBE_OHM_R1=1",
+                                f"-DPROBE_SAMPLES={n}U", HERE/"mock_board.c", "-o", exe], check=True)
+                p = subprocess.run([exe, "800", "480"], check=True, capture_output=True, text=True)
+                self.assertIn("OHM R1", p.stderr)
+                frames = p.stdout.splitlines()
+                rows = list(csv.DictReader(frames))
+                self.assertEqual(check_resistance.inspect(frames)["frames"], 38)
+                self.assertTrue(all(r["mode"] == "RESISTANCE_R1" for r in rows))
+                self.assertEqual(rows[11]["rx_ohm"], "10000")
+                self.assertEqual(rows[26]["ohm_state"], "WAIT")
+                self.assertEqual(rows[27]["ohm_state"], "INVALID")
+
     def test_every_code_pair_and_calibration_endpoints(self):
         with tempfile.TemporaryDirectory() as folder:
             exe = Path(folder) / "testohm"
