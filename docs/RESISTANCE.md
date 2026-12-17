@@ -107,3 +107,24 @@ python3 tools/check_resistance.py wire.csv --case wire
 `--known-ohm` 请实际填写万用表测得的数值。日志工具只读已有文件，校验表头、原始序列、转换值、状态切换、阻值和时间连续性，不接串口或网络。`steady_log` 仅表示本组前 2 帧等待后至少 30 帧均为预期标签；另看 `median_error_pct` 和峰峰值。它既不判断实际接线，也不自动通过验收。开机前开始记录，缺表头、截取中段、混入另一组记录时请重新分组采集。
 
 模型脚本不传 `--ngspice` 时仅算节点方程；加参数时用 ngspice 复核 64 种直流情况，包含两档参考、下拉影响、近短路、近开路与假设漏电。未模拟瞬态、真实 ADC 寄生、机械抖动及现场干扰。
+
+### Optional simple divider mode
+
+For bench use only with the existing passive low-voltage fixture, build with
+`--mode resistance --simple-ohm`. The LCD title is `OHM SIMPLE`, the CSV mode
+is `RESISTANCE_SIMPLE`; the stock CSV verifier remains for `RESISTANCE` logs
+only. The default build and reference wiring do not change. No live circuit,
+external voltage source, or charged component may be attached.
+
+See the divider approach in
+[anyway-sc/stm32-freertos-multimeter, dmm.c](https://github.com/anyway-sc/stm32-freertos-multimeter/blob/main/code/App/dmm.c).
+The original example uses a fixed source voltage; here S and X are measured
+on the same ADC, whose common scale cancels in `Rref * X/(S-X)`. No example
+code, constants, wiring or hardware dependencies are transplanted.
+
+Per-channel medians make isolated samples irrelevant. A median of the last
+three plausible resistance estimates rejects short transients. Moderate
+variation is labeled NOISY ESTIMATE; substantial variation suppresses the
+number. ADC failures, implausible wiring, brief/very low resistance, overrange
+and near-open conditions do not display a precise resistance. Estimates use an
+uncalibrated nominal reference and require separate bench verification.
