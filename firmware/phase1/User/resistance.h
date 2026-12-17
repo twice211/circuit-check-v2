@@ -94,4 +94,45 @@ static inline OhmResult ohm_update(OhmFilter *f, int valid, uint16_t s, uint16_t
         ++f->consecutive;
     return f->consecutive == 3U ? reading : (OhmResult){OHM_WAIT, 0};
 }
+
+#ifdef PROBE_OHM_R1
+/* Never overwrite the acquired ADC trace. Per channel, a single moderate
+ * outlier may be ignored only if exactly one end can be removed to restore
+ * the original span limit. Repeated, ambiguous and large excursions fail. */
+typedef struct { uint16_t raw, center, span; } OhmBurst;
+static inline OhmBurst ohm_r1_burst(const uint16_t *codes, unsigned n)
+{
+    uint32_t sum = 0;
+    uint16_t lo = UINT16_MAX, lo2 = UINT16_MAX, hi = 0, hi2 = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        uint16_t v = codes[i];
+        sum += v;
+        if (v <= lo) { lo2 = lo; lo = v; } else if (v < lo2) lo2 = v;
+        if (v >= hi) { hi2 = hi; hi = v; } else if (v > hi2) hi2 = v;
+    }
+    uint16_t mean = sum / n;
+    OhmBurst burst = {mean, mean, hi-lo};
+    if (burst.span > 16 && burst.span <= 64) {
+        int drop_lo = hi-lo2 <= 16, drop_hi = hi2-lo <= 16;
+        if (drop_lo != drop_hi) {
+            burst.center = (sum - (drop_lo ? lo : hi)) / (n-1);
+            burst.span = drop_lo ? hi-lo2 : hi2-lo;
+        }
+    }
+    return burst;
+}
+
+static inline OhmResult ohm_r1_update(OhmFilter *f, const uint16_t *s, const uint16_t *x, unsigned n)
+{
+    if (n != 10 && n != 32)
+        return ohm_update(f, 0, 0, 0, 0, 0);
+    OhmBurst a = ohm_r1_burst(s, n), b = ohm_r1_burst(x, n);
+    OhmState raw = ohm_estimate(a.raw,b.raw).state;
+    OhmState robust = ohm_estimate(a.center,b.center).state;
+    if (raw == OHM_INVALID || robust == OHM_INVALID)
+        return ohm_update(f, 0, 0, 0, 0, 0);
+    /* Don't promote threshold-crossing data into a different fixture class. */
+    return ohm_update(f, 1, a.center, b.center, raw == robust ? a.span : 17U, b.span);
+}
+#endif
 #endif

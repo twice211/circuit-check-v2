@@ -120,7 +120,7 @@ static void print_capture(const ProbeReading *reading)
         printf("%s%u", i == 1 ? "" : ";", (unsigned int)reading->codes[i]);
 }
 
-#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+#if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE && !defined(PROBE_OHM_R1)
 static uint16_t retained_span(const ProbeReading *reading)
 {
     uint16_t low = reading->codes[1], high = low;
@@ -139,7 +139,11 @@ static void diagnostic_frame(uint32_t sequence)
     const uint8_t use_red = PROBE_DIAG_MODE != PROBE_DIAG_PA4_ONLY;
     const uint8_t use_black = PROBE_DIAG_MODE != PROBE_DIAG_PA5_ONLY;
 #if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
+#ifdef PROBE_OHM_R1
+    const char *mode = "RESISTANCE_R1";
+#else
     const char *mode = "RESISTANCE";
+#endif
 #else
     const char *mode = use_red && use_black ? "DUAL" : (use_red ? "PA5_ONLY" : "PA4_ONLY");
 #endif
@@ -160,10 +164,18 @@ static void diagnostic_frame(uint32_t sequence)
     const int32_t delta = (int32_t)red_mv - black_mv;
 #if PROBE_DIAG_MODE == PROBE_DIAG_RESISTANCE
     static OhmFilter filter;
+#ifdef PROBE_OHM_R1
+    OhmResult result;
+    if (!have_red || !have_black)
+        result = ohm_update(&filter, 0, 0, 0, 0, 0);
+    else
+        result = ohm_r1_update(&filter, black.codes + 1, red.codes + 1, PROBE_SAMPLES);
+#else
     const OhmResult result = ohm_update(&filter, have_black && have_red,
                                         have_black ? black.raw : 0, have_red ? red.raw : 0,
                                         have_black ? retained_span(&black) : 0,
                                         have_red ? retained_span(&red) : 0);
+#endif
 #else
     const int32_t display_mv = use_red && use_black ? delta : (use_red ? red_mv : black_mv);
 #endif

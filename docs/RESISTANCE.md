@@ -107,3 +107,19 @@ python3 tools/check_resistance.py wire.csv --case wire
 `--known-ohm` 请实际填写万用表测得的数值。日志工具只读已有文件，校验表头、原始序列、转换值、状态切换、阻值和时间连续性，不接串口或网络。`steady_log` 仅表示本组前 2 帧等待后至少 30 帧均为预期标签；另看 `median_error_pct` 和峰峰值。它既不判断实际接线，也不自动通过验收。开机前开始记录，缺表头、截取中段、混入另一组记录时请重新分组采集。
 
 模型脚本不传 `--ngspice` 时仅算节点方程；加参数时用 ngspice 复核 64 种直流情况，包含两档参考、下拉影响、近短路、近开路与假设漏电。未模拟瞬态、真实 ADC 寄生、机械抖动及现场干扰。
+
+### Optional NoiseFix R1 (uncalibrated, passive fixed fixture only)
+
+Build on the same GCC target with `--mode resistance --noise-fix`; LCD title
+starts with `OHM R1` and CSV mode is `RESISTANCE_R1`. Without that flag the
+legacy resistance mode stays unchanged. Never apply an externally powered DUT.
+
+R1 may omit a single extreme value in each retained sample group if the total
+span is 17–64 ADC codes and exactly one end can be removed to bring the rest
+within the existing 16-code limit. Wider, ambiguous and multi-spike spreads
+are still rejected; three stable consecutive frames, validity checks and
+fixture classes remain mandatory. If the raw and cleaned means disagree on
+class no numeric reading is published. LCD mV and CSV captures remain the
+untrimmed observations; only the ohm estimate uses the selected samples.
+This screening cannot prove anything about the origin of a physical glitch,
+and cannot replace calibration, protection circuitry or hardware testing.
